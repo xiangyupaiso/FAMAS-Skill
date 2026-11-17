@@ -16,9 +16,9 @@
 | `famas-screen-fund` | `.agents/skills/` | 同上 |
 | `famas-diagnose-portfolio` | `.agents/skills/` | 同上 |
 | `famas-monitor-fund` | `.agents/skills/` | 同上 |
-| `famas-fund-analysis` | `.trae/skills/` | `core/SKILL.md`（TRAE 薄适配指向它） |
+| `famas-fund-analysis` | `.trae/skills/` | 仓库根 `SKILL.md`（平台无关入口）→ `core/SKILL.md` |
 
-v1 的 `.claude` 与 `.agents` 四对 SKILL.md 内容几乎逐字相同（单文件 diff 仅 1 行触发词差异），合计 698 行中 697 行重复。v2.0 三份适配层各约 20 行，**不含任何流程**。
+v1 的 `.claude` 与 `.agents` 四对 SKILL.md 内容几乎逐字相同（单文件 diff 仅 1 行触发词差异），合计 698 行中 697 行重复。v2.0 收窄为**仓库根一个 `SKILL.md`**（平台无关、不含任何流程），三个平台目录已删除，所有 Agent Harness 共用一个入口。
 
 ## 2. 命令对照
 
@@ -130,7 +130,7 @@ Codex / TRAE 无需命令，直接自然语言；`core/router.md` 统一判定�
 
 ### 兼容性承诺
 
-- 单一 Core 入口不变，平台薄适配不变
+- 仓库根单一 `SKILL.md` 入口不变，平台无关、所有 Agent Harness 通用
 - DataGateway 与语义字段只增不改，旧字段口径不变
 - 合规闸与固定免责声明不变
 - 回退到 v2.0 只需移除 `judgment/` 与新增工作流，并将 `core/SKILL.md` 版本号回退

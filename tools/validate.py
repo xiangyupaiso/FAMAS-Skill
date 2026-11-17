@@ -8,7 +8,7 @@ FAMAS v2.0 一致性校验器
 
 依赖：PyYAML（pip install pyyaml）；标准库 json / re / glob / pathlib。
 
-覆盖 8 组检查：
+覆盖 9 组检查：
   1 语法        所有 YAML / JSON 可解析
   2 引用        能力注册 → 契约块 / 语义字段 / 能力文件；provider coverage
   3 模板        模板占位符 → 契约字段；envelope 引用 → 契约/工作流 inputs
@@ -17,6 +17,7 @@ FAMAS v2.0 一致性校验器
   6 文档        markdown 相对链接、固定免责声明、版本号一致性
   7 合规闸      禁止词表能拦截越界样例且不误杀合规样例
   8 一致性补强  工作流版本、provider 声明自洽、规则锚点、输出闸语法、覆盖表统计
+  9 单一入口    根 SKILL.md 存在且平台无关、三平台目录已删、双语 README 声明兼容
 
 退出码：0 = 通过；1 = 有错误；2 = --strict 且有警告。
 本脚本只做结构验证，不取任何行情数据、不产出任何数值结论。
@@ -367,12 +368,35 @@ if probe.exists():
         if sum(actual) != len(fields_def):
             err(f"[一致性] 覆盖表字段数 {sum(actual)} != 语义字段字典 {len(fields_def)}")
 
+# ---------- 9 单一入口（平台无关） ----------
+root_skill = Path("SKILL.md")
+if not root_skill.exists():
+    err("[入口] 缺少仓库根 SKILL.md（唯一 Skill 入口）")
+else:
+    rtxt = root_skill.read_text(encoding="utf-8")
+    if not re.search(r'^name:\s*"?famas"?', rtxt, re.M):
+        err("[入口] 根 SKILL.md 的 frontmatter name 不是 famas")
+    if 'core/SKILL.md' not in rtxt:
+        err("[入口] 根 SKILL.md 未指向 core/SKILL.md 逻辑源")
+    if re.search(r'Agent Harness|平台无关|platform-agnostic', rtxt, re.I) is None:
+        err("[入口] 根 SKILL.md 未声明平台无关/通用 Agent Harness")
+for dead in (".trae", ".claude", ".agents"):
+    if Path(dead).exists():
+        err(f"[入口] 平台目录 {dead} 不应存在（已收窄为单一入口）")
+for doc in ("README.md", "README.en.md"):
+    dtxt = Path(doc).read_text(encoding="utf-8")
+    if "`SKILL.md`" not in dtxt:
+        err(f"[入口] {doc} 未写明唯一入口 SKILL.md")
+    for harness in (["ZCode", "WorkBuddy", "千问办公"] if doc == "README.md" else ["ZCode", "WorkBuddy", "Qwen Office"]):
+        if harness not in dtxt:
+            err(f"[入口] {doc} 未声明兼容 {harness}")
+
 # ---------- 汇总 ----------
 print(f"FAMAS v2.0 校验 | 文件 {len([p for p in glob.glob('**/*', recursive=True) if os.path.isfile(p)])} "
       f"| YAML {len(yamls)} | JSON {len(jsons)} | 工作流 {len(workflows)} "
       f"| 能力 {len(cap_ids)} | 语义字段 {len(fields_def)} | 契约块 {len(blocks)} "
       f"| 模板 {len(templates)} | provider {len(glob.glob('data/providers/*.yaml'))}")
-print(f"8 组检查完成 | 错误 {len(errors)} | 警告 {len(warnings)} | "
+print(f"9 组检查完成 | 错误 {len(errors)} | 警告 {len(warnings)} | "
       f"禁止词 {len(words)} 条（越界样例命中 {len(hits_bad)}）")
 for e in errors:
     print("  ERROR  ", e)

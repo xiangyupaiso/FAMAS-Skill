@@ -32,14 +32,14 @@ v2.0 把它收敛成**一个逻辑源**：
 
 | | v1 | v2.0 |
 |---|---|---|
-| 入口 | 9 个 skill + 10 个 Agent 人设 | **1 个 Core** + 3 份约 20 行平台适配 |
+| 入口 | 9 个 skill + 10 个 Agent 人设 | **1 个 Skill 入口**（仓库根 `SKILL.md`，平台无关）|
 | 工作流定义 | 4 条，复制 5 处 | **24 条声明式 YAML**，支持 `include` / 覆盖 / 临时拼装 |
 | 字段契约 | 费率、评级卡、合规格各写一遍 | `contracts/famas.contract.json` **唯一定义** |
 | 数据 | 靠模型记忆与手工输入 | **MCP 数据层**：38 个语义字段 → 运行时 `tools/list` 探测 |
 | 合规 | 散在 4 处，曾整章丢失 | `policies/compliance.md` 一处定义，**输出前强制执行** |
 | 结论 | 直接给星级 | 反证引擎 + 四段式 + 一票否决 + 置信度上限 |
 
-重复内容从 1600+ 行降到约 60 行。用户只需记住 `famas` 一个词。
+重复内容从 1600+ 行降到约 60 行。用户只需记住 `famas` 一个词，且**不挑平台**——ZCode、WorkBuddy、千问办公、Claude Code、Codex CLI、TRAE 等任何支持标准 `SKILL.md` 约定的 Agent Harness 都适用。
 
 ---
 
@@ -69,13 +69,18 @@ flowchart LR
 
 ## 快速开始
 
-### 1. 安装
+### 1. 安装（下载即用，不分平台）
 
-把本仓库放到工作区即可。三个平台的薄适配已就绪，逻辑只有一份：
+在本仓库页面点 **Code → Download ZIP** 下载，或下载发布包 `FAMAS-Skill-v2.0.zip`，解压得到一个文件夹（GitHub 下载默认是 `FAMAS-Skill-main/`，发布包是 `FAMAS-Skill-v2.0/`）——**这就是完整的 Skill，无需再分平台安装**。
+
+**唯一入口**在文件夹根目录：
 
 ```
-.trae/skills/famas/SKILL.md     .claude/skills/famas/SKILL.md     .agents/skills/famas/SKILL.md
+<解压目录>/SKILL.md        ← 唯一 Skill 入口（平台无关）
+<解压目录>/core/SKILL.md   ← 唯一执行逻辑源（入口会自动读它）
 ```
+
+把这个文件夹放到工作区即可。**适用于所有 Agent Harness**：ZCode、WorkBuddy、千问办公、Claude Code、Codex CLI、TRAE 等——只要支持标准 `SKILL.md` 约定，都能识别这唯一入口，不需要为每个平台单独装一份。触发词是 `famas`。
 
 ### 2. 登录数据源（一次性）
 
@@ -105,7 +110,7 @@ flowchart LR
 
 | 设计 | 说明 | 落点 |
 |---|---|---|
-| **单一 Core** | `description` 只负责触发与路由；平台适配不含流程逻辑 | [core/SKILL.md](core/SKILL.md) |
+| **单一入口 + 单一逻辑源** | 根 `SKILL.md` 只负责接入（平台无关）；`core/SKILL.md` 定义全部流程 | [SKILL.md](SKILL.md) · [core/SKILL.md](core/SKILL.md) |
 | **声明式工作流** | 串行 / 并行 / 条件 / `include` / 降级 / 现场拼装，不生成新文件 | [workflows/\_schema.md](workflows/_schema.md) · [core/orchestrator.md](core/orchestrator.md) |
 | **单一契约** | 字段只认一份 JSON；模板只渲染，合规只定义一次 | [contracts/famas.contract.json](contracts/famas.contract.json) |
 | **语义字段层** | Core 不认厂商、不认工具名；38 个语义字段 → 运行时探测 | [data/gateway.md](data/gateway.md) · [data/semantic-fields.yaml](data/semantic-fields.yaml) |
@@ -170,12 +175,12 @@ flowchart LR
 首跑结论强度为 `weak`（目标文档章节未命中 + 跨文档误召回风险 + 基准版本未核对 + 多处口径冲突），**按框架未输出星级与适配度分档**——这是判断层按预期生效，不是链路失败。
 
 ```bash
-python tools/validate.py            # 8 组结构检查
+python tools/validate.py            # 9 组结构检查
 python tools/validate.py --strict   # 警告也视为失败
 python tools/check_report.py        # 输出闸：runs/ 下每份报告交付前扫描
 ```
 
-两个检查器常规与严格模式均 **0 错误 0 警告**（86 文件 / 24 工作流 / 11 能力 / 38 语义字段 / 13 契约块 / 7 模板 / 11 provider / 27 禁止词）。负向测试注入缺陷可稳定抓到并以退出码 1 失败。
+两个检查器常规与严格模式均 **0 错误 0 警告**（87 文件 / 24 工作流 / 11 能力 / 38 语义字段 / 13 契约块 / 7 模板 / 11 provider / 27 禁止词）。负向测试注入缺陷可稳定抓到并以退出码 1 失败。
 
 **仍受外部条件限制**：目标基金定期报告 §4.4 章节全文、第二个已授权数据源（真多源交叉校验）、机构研报全文与关键假设表、决策日志落盘（需用户授权）。这些不会被估算值填补，只会显式降级并列入 `missing_fields`。
 
@@ -184,7 +189,8 @@ python tools/check_report.py        # 输出闸：runs/ 下每份报告交付前
 ## 目录
 
 ```
-FAMAS-Skill/
+FAMAS-Skill-v2.0/
+├── SKILL.md                 # 唯一 Skill 入口（平台无关，所有 Agent Harness 通用）
 ├── core/                    # 唯一逻辑源：SKILL / router / orchestrator / 能力注册表
 ├── capabilities/            # 9 事实层 + 1 判断层 + 1 综合层（无 persona）
 ├── judgment/                # 四段式框架 / 反证 / 决策日志 / 校准 / lens / 否决项
@@ -194,9 +200,8 @@ FAMAS-Skill/
 ├── policies/                # 合规唯一定义 + 可信度分级 + 禁止词唯一事实源
 ├── triggers/                # 监控阈值规则（不是 Agent）
 ├── data/                    # gateway + 语义字段字典 + providers/（11 家）
-├── tools/                   # validate.py（8 组）+ check_report.py（输出闸）
+├── tools/                   # validate.py（9 组）+ check_report.py（输出闸）
 ├── runs/                    # 一次性真实数据运行产物，不参与路由
-├── .trae/.claude/.agents/   # 3 份平台薄适配，各约 20 行
 ├── SETUP.md                 # MCP 登录引导
 ├── mcp.json                 # 配置结构模板，全是 ${...} 占位符
 ├── MIGRATION.md             # v1 → v2.0 完整映射与回退说明

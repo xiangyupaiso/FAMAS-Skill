@@ -32,14 +32,14 @@ v2.0 collapses that into **one source of truth**:
 
 | | v1 | v2.0 |
 |---|---|---|
-| Entry points | 9 skills + 10 agent personas | **1 core** + three ~20-line platform adapters |
+| Entry points | 9 skills + 10 agent personas | **1 Skill entry point** (repo-root `SKILL.md`, platform-agnostic) |
 | Workflows | 4, copied into 5 places | **24 declarative YAMLs** with `include`, overrides and ad-hoc composition |
 | Field contract | Fees, rating cards and compliance defined separately | **One** `contracts/famas.contract.json` |
 | Data | Model memory and manual input | **MCP data layer**: 38 semantic fields → runtime `tools/list` discovery |
 | Compliance | Scattered across 4 docs (one section was deleted during a README redesign) | Defined once in `policies/compliance.md`, **enforced before output** |
 | Conclusions | Star ratings, directly | Counter-evidence engine + four-part judgement + veto rules + confidence cap |
 
-About 1,600 duplicated lines become roughly 60. Users only need to remember one word: `famas`.
+About 1,600 duplicated lines become roughly 60. Users only need to remember one word: `famas` — and it is **platform-agnostic**: ZCode, WorkBuddy, Qwen Office, Claude Code, Codex CLI, TRAE and any other Agent Harness that supports the standard `SKILL.md` convention all work.
 
 ---
 
@@ -69,13 +69,18 @@ flowchart LR
 
 ## Quick start
 
-### 1. Install
+### 1. Install (download and go, no per-platform setup)
 
-Put this repository in your workspace. Three thin platform adapters are ready; the logic lives in exactly one place:
+Use **Code → Download ZIP** on this repository page, or grab the release bundle `FAMAS-Skill-v2.0.zip`. Unzip it to a folder (GitHub names it `FAMAS-Skill-main/`, the release bundle `FAMAS-Skill-v2.0/`) — **that is the whole skill; no per-platform installation needed.**
+
+The **single entry point** is at the folder root:
 
 ```
-.trae/skills/famas/SKILL.md     .claude/skills/famas/SKILL.md     .agents/skills/famas/SKILL.md
+<unzipped-dir>/SKILL.md        ← the only Skill entry point (platform-agnostic)
+<unzipped-dir>/core/SKILL.md   ← the single execution logic source (read by the entry)
 ```
+
+Put the folder in your workspace. **Works with every Agent Harness**: ZCode, WorkBuddy, Qwen Office, Claude Code, Codex CLI, TRAE — anything that supports the standard `SKILL.md` convention recognises this one entry point. No separate copy per platform. Trigger word: `famas`.
 
 ### 2. Sign in to a data source (once)
 
@@ -105,7 +110,7 @@ Full intent map: [core/router.md](core/router.md).
 
 | Design | What it does | Where |
 |---|---|---|
-| **Single core** | `description` only triggers and routes; platform adapters carry no flow logic | [core/SKILL.md](core/SKILL.md) |
+| **Single entry + single logic source** | Root `SKILL.md` only handles access (platform-agnostic); `core/SKILL.md` defines all flow | [SKILL.md](SKILL.md) · [core/SKILL.md](core/SKILL.md) |
 | **Declarative workflows** | Sequential / parallel / conditional / `include` / degradation / ad-hoc assembly, no new files | [workflows/\_schema.md](workflows/_schema.md) · [core/orchestrator.md](core/orchestrator.md) |
 | **Single contract** | One JSON defines the fields; templates only render, compliance is defined once | [contracts/famas.contract.json](contracts/famas.contract.json) |
 | **Semantic field layer** | Core knows neither vendors nor tool names; 38 semantic fields → runtime discovery | [data/gateway.md](data/gateway.md) · [data/semantic-fields.yaml](data/semantic-fields.yaml) |
@@ -170,12 +175,12 @@ A real end-to-end run was completed with **Wind Alice (Wind financial data)** au
 The run produced `confidence_cap = weak` (target-document section not retrieved, cross-document recall risk, unverified benchmark version, several calibre conflicts). **No star rating or suitability tier was emitted** — the judgement layer working as designed, not a broken pipeline.
 
 ```bash
-python tools/validate.py            # 8 structural check groups
+python tools/validate.py            # 9 structural check groups
 python tools/validate.py --strict   # warnings are failures
 python tools/check_report.py        # output gate for every report under runs/
 ```
 
-Both checkers pass in normal and strict mode with **0 errors, 0 warnings** (86 files / 24 workflows / 11 capabilities / 38 semantic fields / 13 contract blocks / 7 templates / 11 providers / 27 forbidden terms). Negative tests inject defects and reliably fail with exit code 1.
+Both checkers pass in normal and strict mode with **0 errors, 0 warnings** (87 files / 24 workflows / 11 capabilities / 38 semantic fields / 13 contract blocks / 7 templates / 11 providers / 27 forbidden terms). Negative tests inject defects and reliably fail with exit code 1.
 
 **Still bounded by external conditions**: full text of the target fund's §4.4 section, a second authorised data source (true cross-source verification), full research reports and assumption tables, and on-disk decision logs (opt-in). None of these are filled with estimates — they degrade explicitly into `missing_fields`.
 
@@ -184,7 +189,8 @@ Both checkers pass in normal and strict mode with **0 errors, 0 warnings** (86 f
 ## Repository layout
 
 ```
-FAMAS-Skill/
+FAMAS-Skill-v2.0/
+├── SKILL.md                 # Single Skill entry point (platform-agnostic, all Agent Harnesses)
 ├── core/                    # Single source: SKILL / router / orchestrator / registry
 ├── capabilities/            # 9 fact + 1 judgement + 1 synthesis (no personas)
 ├── judgment/                # Framework / counter-evidence / decision log / calibration / lenses / vetoes
@@ -194,9 +200,8 @@ FAMAS-Skill/
 ├── policies/                # Compliance, trust grading, forbidden-term source of truth
 ├── triggers/                # Monitoring thresholds (not an agent)
 ├── data/                    # Gateway + semantic field dictionary + providers/ (11)
-├── tools/                   # validate.py (8 groups) + check_report.py (output gate)
+├── tools/                   # validate.py (9 groups) + check_report.py (output gate)
 ├── runs/                    # One-off real-data artefacts, never used for routing
-├── .trae/.claude/.agents/   # Three ~20-line platform adapters
 ├── SETUP.md                 # MCP authorisation guide
 ├── mcp.json                 # Config structure template, all ${...} placeholders
 ├── MIGRATION.md             # v1 → v2.0 mapping and rollback

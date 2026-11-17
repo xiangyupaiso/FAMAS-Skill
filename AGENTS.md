@@ -1,10 +1,10 @@
-# FAMAS v2.0 — Codex 项目级指令
+# FAMAS v2.0 — 项目级指令（平台无关）
 
 > 本文件只声明触发词与合规摘要，**不是逻辑源**。全部执行逻辑在 `core/SKILL.md`。
 
 ## 唯一入口
 
-`famas`。所有基金分析需求统一由 `.agents/skills/famas/SKILL.md` 接入，再读取 `core/SKILL.md`，由 `core/router.md` 路由到 `workflows/` 下的声明式工作流。
+`famas`。所有基金分析需求统一由仓库根 `SKILL.md` 接入（平台无关，任何 Agent Harness 通用），再读取 `core/SKILL.md`，由 `core/router.md` 路由到 `workflows/` 下的声明式工作流。
 
 触发词：分析基金、基金评级、筛选基金、找基金、基金对比、诊断持仓、组合诊断、再平衡、监控基金、基金预警、异动提醒、定投适配、换基金、A 类 C 类、季报解读、读半年报、读年报、定期报告、研报观点核对、关键假设、压力测试、找反证、季度校准、多源校验、检查数据源。
 
