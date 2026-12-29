@@ -990,6 +990,7 @@ if expected_ver:
 
 all_provider_cap_hints: set[str] = set()
 provider_ids: set[str] = set()
+provider_priorities: dict[int, list[str]] = {}
 for p in provider_files:
     d = parsed.get(rel(p)) or {}
     if not isinstance(d, dict):
@@ -999,6 +1000,11 @@ for p in provider_files:
         err(f"[一致性] provider {rel(p)} 缺少 id")
     else:
         provider_ids.add(str(pid))
+    prio = d.get("priority")
+    if isinstance(prio, bool) or not isinstance(prio, int):
+        err(f"[一致性] provider {rel(p)} 的 priority 必须为整数，当前为 {prio!r}")
+    else:
+        provider_priorities.setdefault(prio, []).append(f"{pid or Path(p).stem} ({rel(p)})")
     cov_list = d.get("coverage", []) or []
     cov_set = set(cov_list)
     gaps_set = set(d.get("known_gaps", []) or [])
@@ -1067,6 +1073,9 @@ for h in sorted(all_field_hints - all_provider_cap_hints - local_only_hints):
     err(f"[一致性] 语义字段提示词 {h} 未被任何 provider 声明且未标 local_only")
 for h in sorted(set(vocab_def) - all_field_hints):
     warn(f"[一致性] capability_vocabulary 中的提示词 {h} 未被任何语义字段引用")
+for prio, items in sorted(provider_priorities.items()):
+    if len(items) > 1:
+        err(f"[一致性] provider priority 冲突 ({prio}): {', '.join(items)}")
 
 mcp_cfg = parsed.get("mcp.json")
 if not isinstance(mcp_cfg, dict):
@@ -1098,7 +1107,7 @@ rule_anchors = {
     "judgment/framework.md": ["六类反证均无实质发现"],
     "judgment/README.md": ["六类反证检查清单"],
     "workflows/judgment/thesis_challenge.yaml": ["check_all_modes: true", "六类反证", "来源身份"],
-    "data/gateway.md": ["implausible_value", "指标级权限差异", "文档身份误召回"],
+    "data/gateway.md": ["implausible_value", "指标级权限差异", "文档身份误召回", "已实测源优先"],
     "data/semantic-fields.yaml": ["versioning", "retrieval_granularity"],
     "policies/source-trust.md": ["文档身份校验", "指标级无权限"],
     "templates/periodic_report_memo.md": ["not_retrievable_sections"],
@@ -1278,18 +1287,38 @@ else:
         summary = " | ".join(detail[-5:]) if detail else f"exit {proc.returncode}"
         err(f"[一致性] 输出闸 tools/check_report.py --strict 执行失败 (exit {proc.returncode}): {summary}")
 
+probe_tpl = Path("templates/field_probe.md")
+if not probe_tpl.exists():
+    err("[一致性] 缺少标准探针模板 templates/field_probe.md")
+else:
+    ttxt = probe_tpl.read_text(encoding="utf-8")
+    tpl_fields = re.findall(r"^\|\s*`([a-z_]+)`\s*\|", ttxt, re.M)
+    tpl_counts = Counter(tpl_fields)
+    tpl_dups = sorted(f for f, c in tpl_counts.items() if c > 1)
+    if tpl_dups:
+        err(f"[一致性] templates/field_probe.md 存在重复语义字段: {tpl_dups}")
+    tpl_missing = sorted(set(fields_def) - set(tpl_fields))
+    if tpl_missing:
+        err(f"[一致性] templates/field_probe.md 遗漏语义字段: {tpl_missing}")
+    tpl_unknown = sorted(set(tpl_fields) - set(fields_def))
+    if tpl_unknown:
+        err(f"[一致性] templates/field_probe.md 含未定义语义字段: {tpl_unknown}")
+    for anchor in ("trust_by_source_type", "source_conflicts", "**统计**：OK"):
+        if anchor not in ttxt:
+            err(f"[一致性] templates/field_probe.md 缺少必备区块/锚点: {anchor}")
+
 probe_providers: dict[str, list[tuple[str, dict]]] = {}
-for p in sorted(glob.glob("data/providers/*.yaml")):
+for p in provider_files:
     d = parsed.get(rel(p)) or {}
     if not isinstance(d, dict):
         continue
-    m_probe = re.search(r"(runs/[^\s）)\"']+/field_probe\.md)", str(d.get("facts_source", "")))
+    m_probe = re.search(r"(runs/[^\s）)\"']+/field_probe[^/\s）)\"']*\.md)", str(d.get("facts_source", "")))
     if m_probe:
         probe_providers.setdefault(m_probe.group(1), []).append((rel(p), d))
 
 probe_files = sorted(
     set(probe_providers.keys())
-    | {rel(p) for p in glob.glob("runs/*/field_probe.md")}
+    | {rel(p) for p in glob.glob("runs/*/field_probe*.md")}
 )
 for probe_rel in probe_files:
     probe = Path(probe_rel)
@@ -1301,6 +1330,13 @@ for probe_rel in probe_files:
         r"^\|\s*`([a-z_]+)`\s*\|\s*\*{0,2}(OK|PARTIAL|MISS|N/A)\*{0,2}\s*\|",
         ptxt, re.M,
     )
+    row_fields = [f for f, _ in rows]
+    dup_fields = sorted(f for f, c in Counter(row_fields).items() if c > 1)
+    if dup_fields:
+        err(f"[一致性] {probe_rel} 覆盖表存在重复字段: {dup_fields}")
+    unknown_fields = sorted(set(row_fields) - set(fields_def))
+    if unknown_fields:
+        err(f"[一致性] {probe_rel} 覆盖表含未定义字段: {unknown_fields}")
     counts = Counter(s for _, s in rows)
     actual = (counts["OK"], counts["PARTIAL"], counts["MISS"], counts["N/A"])
     m = re.search(r"\*\*统计\*\*：OK (\d+) · PARTIAL (\d+) · MISS (\d+) · N/A (\d+)", ptxt)
