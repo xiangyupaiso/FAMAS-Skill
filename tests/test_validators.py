@@ -24,6 +24,7 @@ import validate  # noqa: E402
 
 
 DISCLAIMER = validate.DISCLAIMER
+DISCLAIMER_EN = validate.DISCLAIMER_EN
 
 
 def _write(base: Path, rel_path: str, content: str) -> None:
@@ -48,29 +49,92 @@ def make_clean_repo(root: Path) -> None:
     _write(
         root,
         "SKILL.md",
-        '---\nname: "famas"\n---\n平台无关 Agent Harness 入口，逻辑源见 `core/SKILL.md`。\n',
+        (
+            '---\nname: "famas"\nversion: "2.0.0"\n---\n'
+            f"平台无关 Agent Harness 入口，逻辑源见 `core/SKILL.md`。\n\n{DISCLAIMER}\n"
+        ),
     )
     _write(
         root,
         "README.md",
-        f"唯一入口 `SKILL.md`，兼容 ZCode、WorkBuddy、千问办公。\n\n{DISCLAIMER}\n",
+        (
+            "![release-v2.0.0-blue](https://example.com) ![workflows-2-green](https://example.com)\n"
+            "唯一入口 `SKILL.md`，兼容 ZCode、WorkBuddy、千问办公、Claude Code、Codex CLI、TRAE。\n"
+            "依赖 PyYAML。2 条自由组合的工作流，**2 条声明式 YAML**，5 个语义字段。\n"
+            "1. **视角切换**：`balanced`\n\n"
+            "## 2 条工作流\n"
+            "| 分类 | 数量 |\n|---|---|\n"
+            "| `data-quality` | 1 |\n"
+            "| `judgment` | 1 |\n\n"
+            "---\n"
+            "统计：2 工作流 · 4 能力 · 5 语义字段 · 5 契约块 · 1 模板 · 2 provider · 21 禁止词。\n"
+            "目录：workflows/ # 2 条声明式 YAML；templates/ # 1 个渲染模板；providers/（2 家）。\n\n"
+            f"{DISCLAIMER}\n"
+        ),
     )
     _write(
         root,
         "README.en.md",
-        "Single entry `SKILL.md`. Compatible with ZCode, WorkBuddy, Qwen Office.\n",
+        (
+            "![release-v2.0.0-blue](https://example.com) ![workflows-2-green](https://example.com)\n"
+            "Single entry `SKILL.md`. Compatible with ZCode, WorkBuddy, Qwen Office, Claude Code, Codex CLI, TRAE.\n"
+            "Requires PyYAML. 2 composable workflows, **2 declarative YAMLs**, 5 semantic fields.\n"
+            "1. **Lenses**: `balanced`\n\n"
+            "## 2 workflows\n"
+            "| Category | Count |\n|---|---|\n"
+            "| `data-quality` | 1 |\n"
+            "| `judgment` | 1 |\n\n"
+            "---\n"
+            "Summary: 2 workflows · 4 capabilities · 5 semantic fields · 5 contract blocks · 1 templates · 2 providers · 21 forbidden terms.\n"
+            "Layout: workflows/ # 2 declarative YAMLs; templates/ # 1 render-only templates; providers/ (2).\n\n"
+            f"{DISCLAIMER_EN}\n"
+        ),
     )
-    _write(root, "AGENTS.md", f"# AGENTS\n\n{DISCLAIMER}\n")
-    _write(root, "MIGRATION.md", "# MIGRATION\n")
-    _write(root, "SETUP.md", "# SETUP\n")
+    _write(root, "AGENTS.md", f"# AGENTS v2.0.0\n\n{DISCLAIMER}\n")
+    _write(
+        root,
+        "MIGRATION.md",
+        (
+            "# MIGRATION\n"
+            "参见「2 条工作流」。\n"
+            "| 维度 | v1 | v2 |\n|---|---|---|\n"
+            "| 工作流 | 1 条 / 1 类 | **2 条 / 2 类** |\n\n"
+            "`workflows/judgment/` 新增 1 条工作流。\n"
+            "**2 条工作流版本统一**。\n"
+            "「实测口径陷阱」1 条规则。\n"
+            "`tools/validate.py`（**10 组**）。\n"
+        ),
+    )
+    _write(
+        root,
+        "SETUP.md",
+        "# SETUP\n支持 ZCode、WorkBuddy、千问办公、Claude Code、Codex CLI、TRAE。\n依赖 PyYAML。\n",
+    )
+    _write(root, "requirements.txt", "pyyaml>=6.0\n")
 
     # core
-    _write(root, "core/SKILL.md", f'version: "2.0.0"\n\n{DISCLAIMER}\n')
+    _write(
+        root,
+        "core/SKILL.md",
+        f'version: "2.0.0"\nStep 6 过闸见 policies/compliance.md。\n\n{DISCLAIMER}\n',
+    )
+    _write(
+        root,
+        "core/router.md",
+        (
+            "## 二、意图 → 工作流映射\n"
+            "| workflow_id | 意图 | 必填参数 |\n"
+            "|---|---|---|\n"
+            "| `data-quality/cross_source_verify` | 交叉验证 | 无 |\n"
+            "| `judgment/thesis_challenge` | 论点反证 | 无 |\n"
+        ),
+    )
     _write_yaml(
         root,
         "core/capability-registry.yaml",
         {
             "version": "2.0.0",
+            "note": "六类模式",
             "capabilities": [
                 {
                     "id": "fund_profile",
@@ -78,6 +142,7 @@ def make_clean_repo(root: Path) -> None:
                     "file": "capabilities/fund_profile.md",
                     "outputs": ["fund_profile"],
                     "requires": ["fund_basic", "fund_nav_history", "trading_costs"],
+                    "optional_requires": ["portfolio_input"],
                     "trust_min": "L2",
                 },
                 {
@@ -87,6 +152,14 @@ def make_clean_repo(root: Path) -> None:
                     "outputs": ["cost_model"],
                     "requires": ["fee_schedule"],
                     "trust_min": "L1",
+                },
+                {
+                    "id": "devils_advocate",
+                    "layer": "judgment",
+                    "file": "capabilities/devils_advocate.md",
+                    "outputs": ["counter_evidence"],
+                    "requires": [],
+                    "trust_min": "L2",
                 },
                 {
                     "id": "synthesis",
@@ -103,7 +176,11 @@ def make_clean_repo(root: Path) -> None:
     # capabilities
     _write(root, "capabilities/fund_profile.md", "# fund_profile\n")
     _write(root, "capabilities/cost_model.md", "# cost_model\nassumptions 默认参数说明\n")
-    _write(root, "capabilities/synthesis.md", "# synthesis\n")
+    _write(
+        root,
+        "capabilities/synthesis.md",
+        "# synthesis\nliquidation_line cross_document_recall benchmark_version_change\n",
+    )
     _write(
         root,
         "capabilities/periodic_report_reader.md",
@@ -118,6 +195,7 @@ def make_clean_repo(root: Path) -> None:
         "contracts/famas.contract.json",
         {
             "version": "2.0.0",
+            "description": "六类反证模式",
             "envelope": {
                 "properties": {
                     "workflow_id": {"type": "string"},
@@ -129,7 +207,16 @@ def make_clean_repo(root: Path) -> None:
             "blocks": {
                 "fund_profile": {"fields": ["fund_code", "fund_name"]},
                 "cost_model": {"fields": ["liquidation_line_flag", "capacity_flag"]},
-                "synthesis": {"fields": ["hypothesis"]},
+                "counter_evidence": {"fields": ["confidence_cap"]},
+                "synthesis": {
+                    "fields": [
+                        "hypothesis",
+                        "evidence_refs",
+                        "counter_evidence",
+                        "invalidation_conditions",
+                    ]
+                },
+                "decision_log": {"runtime_supplied": True, "fields": ["decision_id"]},
             },
         },
     )
@@ -212,6 +299,7 @@ def make_clean_repo(root: Path) -> None:
         root,
         "mcp.json",
         {
+            "_version": "2.0.0",
             "mcpServers": {"wind-alice": {"_type": "remote-http"}},
             "_optional_providers": ["tushare"],
         },
@@ -224,14 +312,18 @@ def make_clean_repo(root: Path) -> None:
         (
             "implausible_value 指标级权限差异 文档身份误召回\n"
             "未取到字段写入 `missing_fields`，分歧列入 `source_conflicts`，"
-            "异常值列入 `data_quality_flags`。\n"
+            "异常值列入 `data_quality_flags`。\n\n"
+            "### 实测口径陷阱\n"
+            "| 陷阱 | 处置 |\n|---|---|\n"
+            "| 单位错标 | 标 unit_mismatch |\n"
         ),
     )
 
     # policies
-    _write(root, "policies/compliance.md", f"# Compliance\n\n{DISCLAIMER}\n")
+    _write(root, "policies/compliance.md", f"# Compliance\nStep 6 合规过闸。\n\n{DISCLAIMER}\n")
     _write(root, "policies/source-trust.md", "文档身份校验 指标级无权限 envelope.source_conflicts\n")
     forbidden_words = [
+        "# Step 6",
         "值得入手", "建议加仓", "优先关注", "目标价", "稳赚", "无风险收益",
         "建议买入", "建议卖出", "强烈推荐", "抄底", "重仓买入", "全仓",
         "立即建仓", "逢低吸纳", "必涨", "稳赢", "翻倍", "保本保收益",
@@ -240,8 +332,15 @@ def make_clean_repo(root: Path) -> None:
     _write(root, "policies/forbidden-words.txt", "\n".join(forbidden_words) + "\n")
 
     # judgment & triggers
-    _write(root, "judgment/README.md", "# Judgment\n")
-    _write_yaml(root, "judgment/lenses.yaml", {"version": "2.0.0"})
+    _write(root, "judgment/README.md", "# Judgment\n六类反证检查清单\n")
+    _write(root, "judgment/framework.md", "# Framework\n六类反证均无实质发现\n")
+    _write(root, "judgment/devils-advocate.md", "六类模式检查清单 ⑥ 来源身份 六类均无实质发现\n")
+    _write_json(
+        root,
+        "judgment/decision-log.schema.json",
+        {"properties": {"decision_id": {"type": "string"}}},
+    )
+    _write_yaml(root, "judgment/lenses.yaml", {"version": "2.0.0", "lenses": {"balanced": {"desc": "均衡"}}})
     _write_yaml(
         root,
         "judgment/veto-rules.yaml",
@@ -266,22 +365,74 @@ def make_clean_repo(root: Path) -> None:
     _write_yaml(root, "triggers/rules.yaml", {"version": "2.0.0"})
 
     # templates & workflows
-    _write(root, "templates/periodic_report_memo.md", "{{ fund_profile.fund_code }} not_retrievable_sections\n")
-    _write(root, "workflows/_schema.md", "# Workflow schema\n")
+    _write(
+        root,
+        "templates/periodic_report_memo.md",
+        (
+            "{{ fund_profile.fund_code }} not_retrievable_sections\n"
+            "{{ synthesis.hypothesis }} {{ synthesis.evidence_refs }} "
+            "{{ synthesis.counter_evidence }} {{ synthesis.invalidation_conditions }} "
+            "{{ counter_evidence.confidence_cap }}\n"
+        ),
+    )
+    _write(
+        root,
+        "templates/_render.md",
+        (
+            "| 模板 | 说明 | 消费工作流 |\n|---|---|---|\n"
+            "| `periodic_report_memo.md` | 季报 | `data-quality/cross_source_verify`, `judgment/thesis_challenge` |\n"
+        ),
+    )
+    _write(
+        root,
+        "workflows/_schema.md",
+        (
+            "# Workflow schema\n"
+            "| 分类 | 工作流 |\n|---|---|\n"
+            "| data-quality (1) | `cross_source_verify` |\n"
+            "| judgment (1) | `thesis_challenge` |\n"
+        ),
+    )
     _write_yaml(
         root,
         "workflows/data-quality/cross_source_verify.yaml",
         {
-            "id": "cross_source_verify",
+            "id": "data-quality/cross_source_verify",
+            "category": "data-quality",
             "version": "2.0.0",
             "note": "单源降级",
             "render": "periodic_report_memo",
-            "steps": [{"use": "fund_profile"}, {"use": "cost_model"}, {"use": "synthesis"}],
+            "steps": [
+                {"use": "fund_profile"},
+                {"use": "cost_model"},
+                {"use": "devils_advocate"},
+                {"use": "synthesis"},
+            ],
+        },
+    )
+    _write_yaml(
+        root,
+        "workflows/judgment/thesis_challenge.yaml",
+        {
+            "id": "judgment/thesis_challenge",
+            "category": "judgment",
+            "version": "2.0.0",
+            "note": "六类反证 来源身份",
+            "render": "periodic_report_memo",
+            "steps": [
+                {"use": "fund_profile"},
+                {"use": "devils_advocate", "with": {"check_all_modes": True}},
+                {"use": "synthesis"},
+            ],
         },
     )
 
-    # tools/check_report.py 占位（第 8 组语法检查）
-    _write(root, "tools/check_report.py", "def ok():\n    return True\n")
+    # tools/check_report.py 占位（第 8 组语法与自检）
+    _write(
+        root,
+        "tools/check_report.py",
+        "def forbidden_words():\n    return []\n\ndef self_test(words):\n    return []\n",
+    )
 
     # runs/2026-11-07/field_probe.md 与 wind-alice.yaml 完全对齐
     _write(
@@ -409,9 +560,12 @@ class TestStaticValidator(unittest.TestCase):
         )
 
         errors, warnings, _ = validate.run_validation(self.root)
-        self.assertEqual(errors, [])
-        self.assertTrue(any("orphan_metric" in w and "未被" in w for w in warnings), warnings)
-        # portfolio_input (user_input) 与 trading_costs (assumption-driven) 不应触发未引用警告
+        self.assertTrue(
+            any("orphan_metric" in e and "未被任何能力" in e for e in errors),
+            errors,
+        )
+        # portfolio_input (optional_requires) 与 trading_costs (assumption-driven) 不应触发孤立字段报错
+        self.assertFalse(any("portfolio_input" in e for e in errors), errors)
         self.assertFalse(any("portfolio_input" in w for w in warnings), warnings)
 
     def test_hint_alignment_orphan_and_zero_overlap(self) -> None:
@@ -436,6 +590,7 @@ class TestStaticValidator(unittest.TestCase):
             self.root,
             "mcp.json",
             {
+                "_version": "2.0.0",
                 "mcpServers": {"dangling-mcp": {"_type": "stdio"}},
                 "_optional_providers": ["tushare"],
             },
@@ -446,7 +601,7 @@ class TestStaticValidator(unittest.TestCase):
 
         errors, warnings, _ = validate.run_validation(self.root)
         self.assertTrue(any("wind-alice" in e and "mcp.json" in e for e in errors), errors)
-        self.assertTrue(any("dangling-mcp" in e and "悬空" in e for e in errors), errors)
+        self.assertTrue(any("dangling-mcp" in e and "data/providers" in e for e in errors), errors)
         self.assertTrue(any("priority=10" in w for w in warnings), warnings)
 
     def test_probe_reconciliation_hard_and_soft_drift(self) -> None:
@@ -502,17 +657,13 @@ class TestStaticValidator(unittest.TestCase):
         )
 
     def test_real_repo_catches_known_six_defect_classes(self) -> None:
-        """确认新规则在当前主仓库上确实能拦截 6 类历史盲区。"""
+        """确认新规则在当前主仓库上仍能拦截尚未修复的历史盲区（已修复项由夹具单测覆盖）。"""
         errors, warnings, _ = validate.run_validation(ROOT)
         self.assertTrue(any("可用源数为 0" in e for e in errors), errors)
-        self.assertTrue(any("wind-alice" in e and "mcp.json" in e for e in errors), errors)
-        self.assertTrue(any("探针硬冲突" in e for e in errors), errors)
-        self.assertTrue(any("liquidation_line" in e for e in errors), errors)
         self.assertTrue(any("data_quality_flags" in e for e in errors), errors)
         self.assertTrue(any("priority=10" in w for w in warnings), warnings)
         self.assertTrue(any("孤立" in w for w in warnings), warnings)
         self.assertTrue(any("零重叠" in w for w in warnings), warnings)
-        self.assertTrue(any("未被" in w for w in warnings), warnings)
 
 
 class TestCheckReportGate(unittest.TestCase):
