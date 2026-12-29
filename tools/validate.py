@@ -11,12 +11,12 @@ FAMAS v2.0 一致性校验器
 覆盖 11 组检查：
   1 语法        所有 YAML / JSON 可解析
   2 引用        能力注册 → 契约块 / 语义字段（含 optional_requires 与孤立字段检查）/ 能力文件；provider coverage；veto-rules 契约路径
-  3 模板        模板占位符 → 契约字段；envelope 引用 → 契约/工作流 inputs
-  4 编排        include 展开（含 synthesis / devils_advocate 抑制）、环检测、判断层顺序、render 存在
+  3 模板        Jinja {% for %}/{% if %} 作用域与循环变量 item_fields 校验、完整点路径、按渲染工作流校验 inputs 与契约块覆盖
+  4 编排        include 展开（含 synthesis / devils_advocate 抑制）、嵌套 loop/conditional 递归、环检测、判断层顺序、render 存在
   5 覆盖        能力所需语义字段的 provider 覆盖（assumption-driven 允许豁免）
-  6 文档        markdown 相对链接、中英文免责声明、动态版本号与 README 数量一致性
+  6 文档        全仓 markdown 相对链接、中英文免责声明、动态版本号与 README 数量一致性
   7 合规闸      禁止词表能拦截越界样例且不误杀合规样例
-  8 一致性补强  工作流版本、provider 与 mcp.json 声明自洽、规则锚点、输出闸自检、覆盖表统计
+  8 一致性补强  工作流版本、provider 与 mcp.json 占位符自洽、规则锚点、输出闸实跑（含自检）、动态 field_probe 统计、跨层路由/判断/触发校验
   9 单一入口    根 SKILL.md 存在且平台无关、三平台目录已删、双语 README 声明兼容
  10 同步防漂移  data/providers/*.yaml 与 mcp.json 对齐、token 占位符规范、SETUP.md 宿主列表、PyYAML 依赖说明
  11 路由与绑定  core/router.md 同步、能力必填入参满足、变量路径与 $runtime 合法性、include 展开去重、监控规则字段覆盖
@@ -27,10 +27,10 @@ FAMAS v2.0 一致性校验器
 from __future__ import annotations
 
 import glob
-import importlib.util
 import json
 import os
 import re
+import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
@@ -467,18 +467,25 @@ for p in sorted(glob.glob("templates/*.md")):
 def collect_uses(node) -> list[str]:
     out: list[str] = []
     if isinstance(node, dict):
-        if "use" in node:
+        if "use" in node and isinstance(node["use"], str):
             out.append(node["use"])
-        if "parallel" in node:
-            out.extend(node["parallel"])
+        if "parallel" in node and isinstance(node["parallel"], list):
+            for item in node["parallel"]:
+                if isinstance(item, str):
+                    out.append(item)
+                else:
+                    out.extend(collect_uses(item))
         for key in ("loop", "conditional"):
-            if key in node and isinstance(node[key], dict) and "use" in node[key]:
-                out.append(node[key]["use"])
+            if key in node and isinstance(node[key], (dict, list)):
+                out.extend(collect_uses(node[key]))
         if "branch" in node and isinstance(node["branch"], dict):
             for case in node["branch"].get("cases", []):
                 out.extend(collect_uses(case))
-            if node["branch"].get("default") not in (None, "noop"):
-                out.append(node["branch"]["default"])
+            default = node["branch"].get("default")
+            if isinstance(default, str) and default != "noop":
+                out.append(default)
+            elif isinstance(default, (dict, list)):
+                out.extend(collect_uses(default))
         handled = {"use", "parallel", "loop", "conditional", "branch"}
         for k, v in node.items():
             if k in handled:
@@ -493,7 +500,7 @@ def collect_uses(node) -> list[str]:
 
 def includes(node):
     if isinstance(node, dict):
-        if "include" in node:
+        if "include" in node and isinstance(node["include"], dict) and "workflow" in node["include"]:
             yield node["include"]["workflow"]
         for v in node.values():
             yield from includes(v)
@@ -673,24 +680,19 @@ for f in sorted(assumption_driven):
         err(f"[覆盖] 假设驱动字段 {f} 缺少能力侧的 assumptions 处理说明")
 
 # ---------- 6 文档 ----------
-for doc in [
-    "README.md", "README.en.md", "SKILL.md", "AGENTS.md",
-    "MIGRATION.md", "SETUP.md", "core/SKILL.md",
-    "workflows/_schema.md", "judgment/README.md",
-]:
+for doc in sorted(glob.glob("**/*.md", recursive=True)):
     txt = Path(doc).read_text(encoding="utf-8")
-    for link in re.findall(r"\[[^\]]*\]\(([^)#]+\.(?:md|json|yaml|txt))\)", txt):
+    for link in re.findall(r"\[[^\]]*\]\(([^)#]+\.(?:md|json|yaml|yml|txt|py))\)", txt):
         if link.startswith(("http://", "https://")):
             continue
         target = Path(os.path.normpath(os.path.join(os.path.dirname(doc), link)))
         if not target.exists() and not Path(link).exists():
-            err(f"[文档] {doc} 断链 -> {link}")
+            err(f"[文档] {rel(doc)} 断链 -> {link}")
 for doc in ["policies/compliance.md", "README.md", "AGENTS.md", "core/SKILL.md", "SKILL.md"]:
     if DISCLAIMER not in Path(doc).read_text(encoding="utf-8"):
         err(f"[文档] {doc} 的固定免责声明未逐字一致")
 if DISCLAIMER_EN not in Path("README.en.md").read_text(encoding="utf-8"):
     err("[文档] README.en.md 的英文固定免责声明未逐字一致")
-
 core_ver_match = re.search(r'^version:\s*"([0-9.]+)"', Path("core/SKILL.md").read_text(encoding="utf-8"), re.M)
 expected_ver = core_ver_match.group(1) if core_ver_match else None
 if expected_ver:
@@ -1264,22 +1266,17 @@ gate = Path("tools/check_report.py")
 if not gate.exists():
     err("[一致性] 缺少输出闸 tools/check_report.py")
 else:
-    try:
-        spec = importlib.util.spec_from_file_location("famas_check_report", gate)
-        if spec is None or spec.loader is None:
-            err("[一致性] 无法加载输出闸 tools/check_report.py")
-        else:
-            gate_mod = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(gate_mod)
-            if not callable(getattr(gate_mod, "self_test", None)) or not callable(getattr(gate_mod, "forbidden_words", None)):
-                err("[一致性] 输出闸缺少 self_test() 或 forbidden_words()")
-            else:
-                for problem in gate_mod.self_test(gate_mod.forbidden_words()):
-                    err(f"[一致性] 输出闸自检失败: {problem}")
-    except SyntaxError as e:
-        err(f"[一致性] 输出闸语法错误: {e}")
-    except Exception as e:  # noqa: BLE001
-        err(f"[一致性] 输出闸自检异常: {type(e).__name__}: {e}")
+    proc = subprocess.run(
+        [sys.executable, str(gate), "--strict"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        detail = (proc.stdout + "\n" + proc.stderr).strip().splitlines()
+        summary = " | ".join(detail[-5:]) if detail else f"exit {proc.returncode}"
+        err(f"[一致性] 输出闸 tools/check_report.py --strict 执行失败 (exit {proc.returncode}): {summary}")
 
 probe_providers: dict[str, list[tuple[str, dict]]] = {}
 for p in sorted(glob.glob("data/providers/*.yaml")):
@@ -1292,7 +1289,7 @@ for p in sorted(glob.glob("data/providers/*.yaml")):
 
 probe_files = sorted(
     set(probe_providers.keys())
-    | ({"runs/2026-11-07/field_probe.md"} if Path("runs/2026-11-07/field_probe.md").exists() else set())
+    | {rel(p) for p in glob.glob("runs/*/field_probe.md")}
 )
 for probe_rel in probe_files:
     probe = Path(probe_rel)
@@ -1375,6 +1372,15 @@ if not router_path.exists():
     err("[一致性] 缺少路由表文件 core/router.md")
 else:
     router_txt = router_path.read_text(encoding="utf-8")
+    wf_categories = {"core", "lifecycle", "events", "research", "data-quality", "judgment"}
+    prose_wids = {
+        m for m in re.findall(r"`([a-z0-9_-]+/[a-z0-9_-]+)`", router_txt)
+        if not m.endswith((".md", ".yaml", ".yml", ".json", ".txt", ".py"))
+        and m.split("/")[0] in wf_categories
+    }
+    for wid in sorted(prose_wids - set(workflows)):
+        err(f"[一致性] core/router.md 正文引用了不存在的工作流: {wid}")
+
     in_map_section = False
     router_rows: dict[str, str] = {}
     for line in router_txt.splitlines():
@@ -1433,6 +1439,72 @@ else:
                 err(f"[一致性] core/router.md 中工作流 {wid} 遗漏必填参数 {param}")
             for param in sorted((router_unconditional & yaml_all) - yaml_required):
                 err(f"[一致性] core/router.md 中工作流 {wid} 将可选参数 {param} 标为必填")
+
+# 跨层校验：judgment/lenses.yaml typical_workflows -> workflows
+lenses_wf_doc = parsed.get("judgment/lenses.yaml") or {}
+if isinstance(lenses_wf_doc, dict):
+    for lid, ldata in (lenses_wf_doc.get("lenses") or {}).items():
+        if not isinstance(ldata, dict):
+            continue
+        for wid in ldata.get("typical_workflows", []):
+            if wid not in workflows:
+                err(f"[一致性] judgment/lenses.yaml 中 lens '{lid}' 引用了不存在的工作流: {wid}")
+
+# 跨层校验：triggers/rules.yaml -> data/semantic-fields.yaml
+triggers_doc = parsed.get("triggers/rules.yaml") or {}
+if isinstance(triggers_doc, dict):
+    for r in triggers_doc.get("rules", []):
+        if not isinstance(r, dict):
+            continue
+        rid = r.get("id", "<unknown>")
+        for f in r.get("fields", []):
+            if f not in fields_def:
+                err(f"[一致性] triggers/rules.yaml 规则 {rid} 引用了未定义语义字段: {f}")
+
+# 跨层校验：mcp.json 占位符安全检查（禁止字面 URL / 真实凭据）
+PLACEHOLDER_RE = re.compile(r"<[^<>]+>|\$\{[A-Za-z0-9_]+\}")
+SECRET_KEY_RE = re.compile(r"(token|key|secret|password|authorization|cookie|credential|auth)", re.I)
+
+
+def _has_placeholder(val: str) -> bool:
+    return bool(PLACEHOLDER_RE.search(val))
+
+
+def _check_mcp_placeholders(node, prefix: str) -> None:
+    if isinstance(node, dict):
+        for k, v in node.items():
+            if k.startswith("_"):
+                continue
+            path = f"{prefix}.{k}"
+            if k in ("headers", "env") and isinstance(v, dict):
+                for hk, hv in v.items():
+                    if isinstance(hv, str) and not _has_placeholder(hv):
+                        err(f"[一致性] mcp.json 中 {path}.{hk} 必须为占位符，不得包含真实凭据或字面值")
+                continue
+            if k in ("url", "command", "scopes") and isinstance(v, str):
+                if not _has_placeholder(v):
+                    err(f"[一致性] mcp.json 中 {path} 必须为占位符 (<...> 或 ${{...}})")
+                continue
+            if k == "args" and isinstance(v, list):
+                for idx, item in enumerate(v):
+                    if isinstance(item, str) and not _has_placeholder(item):
+                        err(f"[一致性] mcp.json 中 {path}[{idx}] 必须为占位符 (<...> 或 ${{...}})")
+                continue
+            if isinstance(v, str) and SECRET_KEY_RE.search(k):
+                if not _has_placeholder(v):
+                    err(f"[一致性] mcp.json 中疑似凭据字段 {path} 必须为占位符")
+                continue
+            if isinstance(v, (dict, list)):
+                _check_mcp_placeholders(v, path)
+    elif isinstance(node, list):
+        for idx, item in enumerate(node):
+            if isinstance(item, (dict, list)):
+                _check_mcp_placeholders(item, f"{prefix}[{idx}]")
+
+
+if isinstance(mcp_cfg, dict) and isinstance(mcp_cfg.get("mcpServers"), dict):
+    for pid, cfg in mcp_cfg["mcpServers"].items():
+        _check_mcp_placeholders(cfg, f"mcpServers.{pid}")
 
 veto_doc = parsed.get("judgment/veto-rules.yaml") or {}
 vetoes = veto_doc.get("vetoes", []) if isinstance(veto_doc, dict) else []

@@ -7,6 +7,10 @@ inputs:
   watchlist: {type: list, required: true, desc: "监控基金代码列表"}
   check_interval: {type: string, required: false, default: "daily"}
   rule_overrides: {type: object, required: false, default: {}}
+  last_check: {type: string, required: false, desc: "上次巡检时间"}
+  next_check: {type: string, required: false, desc: "下次巡检时间"}
+  reassessment_refs: {type: list, required: false, default: [], desc: "已触发的重评估工作流引用"}
+  skipped_reason: {type: string, required: false, desc: "未触发重评估的原因（如有）"}
 defaults:
   auto_reassess_on_high: true
   priority_order: ["high", "medium", "low"]
