@@ -3,6 +3,12 @@
   "_version": "2.0.0",
   "_do_not_commit_real_credentials": true,
   "mcpServers": {
+    "wind-alice": {
+      "_type": "host-connector",
+      "_connector": "wind-finance",
+      "_verified_on": "2026-11-07",
+      "_note": "宿主客户端托管连接器（如 wind-finance），由宿主完成账号授权与令牌保管；本模板不内置端点或密钥，接入与实测说明见 SETUP.md §5.1 与 data/providers/wind-alice.yaml"
+    },
     "ifind": {
       "_type": "remote-http-oauth",
       "url": "https://<IFIND_MCP_ENDPOINT>/mcp",
@@ -12,6 +18,24 @@
         "discovery": "rfc8414 or oidc-discovery",
         "scopes": "<按厂商文档填写，遵循最小权限原则>"
       }
+    },
+    "shzq-jihui": {
+      "_type": "remote-http-oauth",
+      "url": "https://<SHZQ_JIHUI_MCP_ENDPOINT>/mcp",
+      "oauth": {
+        "enabled": true,
+        "flow": "authorization-code-with-PKCE",
+        "scopes": "<按上海证券官方文档填写，遵循最小权限原则>"
+      },
+      "_note": "上海证券 洞鉴·基汇 基金评价 MCP（覆盖基金/经理/组合评价）；接入地址与授权方式以厂商官方文档为准"
+    },
+    "juyuan": {
+      "_type": "remote-http",
+      "url": "https://<JUYUAN_MCP_ENDPOINT>/mcp",
+      "headers": {
+        "Authorization": "Bearer ${FAMAS_JUYUAN_TOKEN}"
+      },
+      "_note": "恒生聚源数据地图 MCP（多为机构/企业授权，高互补第二商业源，覆盖 holder_structure/auditor_opinion/material_events 等字段）；接入地址与认证方式以厂商官方文档为准"
     },
     "wind-aifin": {
       "_type": "remote-http",
@@ -39,8 +63,6 @@
   "_optional_providers": [
     "eastmoney-miaoxiang",
     "tdx",
-    "juyuan",
-    "shzq-jihui",
     "swhy-research",
     "xinhua-finance"
   ],

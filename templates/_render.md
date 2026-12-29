@@ -43,3 +43,4 @@
 | `decision_memo.md` | 四段式决策备忘（四段式框架） | `events/*`、`lifecycle/fund_replacement`、判断层场景 |
 | `periodic_report_memo.md` | 定期报告阅读备忘（季报/半年报/年报） | `events/periodic_report_deep_read`、`research/report_consistency_check` |
 | `calibration_report.md` | 决策日志季度校准报告 | `judgment/quarterly_calibration` |
+| `field_probe.md` | 新增数据源标准探针记录模板（归档至 `runs/<YYYY-MM-DD>/field_probe_<provider>.md`） | `SETUP.md` §5.2、`data-quality/cross_source_verify` |

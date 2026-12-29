@@ -37,11 +37,12 @@
 
 ```
 候选 = 已连接 && 已授权 && 该字段在 coverage 中 && trust >= field.trust_min && trust >= capability.trust_min
-排序 = trust 升序(L1 优先) -> provider.priority 升序 -> 本次会话已成功调用过的源优先
+排序 = trust 升序(L1 优先) -> provider.priority 升序 -> 已实测源优先（具备 verified_on） -> 本次会话已成功调用过的源优先 -> provider.id 字典序升序
 执行 = 取首个；失败则按降级路径尝试次优源
 ```
 
 - 能力注册表的 `trust_min` 与字段的 `trust_min` **取更严者**
+- **同优先级确定性消歧**：仓库内 `data/providers/*.yaml` 的 `priority` 须全局唯一（由 `tools/validate.py` 强制校验）；若运行时仍出现同 `trust` 且同 `priority` 的候选源（例如本地自定义覆盖），严格按「已实测源优先（具备 `verified_on`）→ 本次会话已成功调用过的源优先 → `provider.id` 字典序升序」确定性排序，避免路由漂移
 - 未通过过滤的字段 → 写入 `missing_fields`，依赖它的计算跳过
 - 不允许为了满足字段而降低可信度等级
 - **混合可信度 provider**（2026-11-07 首跑新增）：同一连接器可同时提供一手披露文件与结构化接口。若 provider 声明了 `trust_by_source_type`，选源时按**字段所走的来源类型**取对应等级，而不是按 `trust` 整体值一刀切。例：公告 / 定期报告 / 招募说明书原文片段走 `disclosure_original: L1`，档案 / 业绩 / 持仓 / 财务等结构化接口走 `structured_api: L2`。否则 `trust_min: L1` 的字段会被一个整体标 L2 的源错误过滤。

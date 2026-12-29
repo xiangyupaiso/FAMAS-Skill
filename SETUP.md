@@ -27,7 +27,7 @@ FAMAS 不绑定厂商。按你的账号条件选一个或多个，Core 会按 `p
 |---|---|---|
 | **免费起步** | 只想先跑通链路 | `tushare`（需 token）+ `akshare`（本地开源，L3） |
 | **基金分析推荐** | 个人投资者做基金深度分析 | 基金评价类（`shzq-jihui`）+ 综合行情类（`ifind` 或 `eastmoney-miaoxiang`）+ `tushare` 兜底 |
-| **专业投研** | 已有机构终端账号 | `wind-aifin` + `ifind` + `swhy-research`（机构客户）+ `xinhua-finance` |
+| **专业投研** | 已有机构终端账号 | `wind-alice` / `wind-aifin` + `juyuan`（高互补）或 `ifind` + `swhy-research`（机构客户）+ `xinhua-finance` |
 
 > 各厂商覆盖字段、授权方式、等级见 `data/providers/*.yaml`。**接入地址、工具名、额度与开通条件以厂商官方文档为准**，本仓库只声明语义需求，不内置端点。
 
@@ -132,6 +132,24 @@ data/gateway.md 读取 data/semantic-fields.yaml 得到字段定义与 trust_min
 - 该记录是一次性会话观测，**不是静态工具名映射**；实际调用仍以运行时 `tools/list` 探测为准。
 
 其他连接器按第 2 节授权后，走同一套第 5 节自检即可，不需要改工作流。
+
+### 5.2 新增数据源标准探针流程
+
+接入任意第二商业数据源（如高互补的 `juyuan` 或 `ifind`）并希望沉淀可核验的实测记录时，按以下 5 步执行，**不需要修改任何 `workflows/*.yaml`**：
+
+1. **完成宿主授权与模板对齐**：参照根 [`mcp.json`](mcp.json) 模板与第 2 节在宿主客户端完成授权（凭据与真实端点只留在本地宿主或环境变量，禁止写入仓库）；确认 [`data/providers/`](data/providers/wind-alice.yaml) 对应声明文件的 `priority` 与其他数据源不冲突（同优先级消歧顺序见 [`data/gateway.md`](data/gateway.md) 第三节）。
+2. **触发首启自检与跨源交叉校验**：对 FAMAS 说 **「检查一下数据源」** 或针对目标基金运行 `workflows/data-quality/cross_source_verify.yaml`。DataGateway 会在运行时调用 `tools/list` 探测实际工具（禁止静态写回工具名），并在多源重叠字段上输出口径对齐结果与 `source_conflicts`（不再走单源降级）。
+3. **按统一模板归档探针报告**：复制 [`templates/field_probe.md`](templates/field_probe.md) 为 `runs/<YYYY-MM-DD>/field_probe_<provider>.md`，逐项填写：
+   - 连接状态、授权方式与**混合可信度判定（`trust_by_source_type`）**（若同时返回一手披露原文与结构化接口，必须声明 `disclosure_original: L1` / `structured_api: L2`，防止 `trust_min: L1` 字段被整体 `L2` 误过滤）；
+   - 全部 38 个语义字段的逐项状态（`OK` / `PARTIAL` / `MISS` / `N/A`）与表尾 `**统计**` 行；
+   - 跨源交叉校验与分歧样例（`source_conflicts`），以及本轮发现的口径陷阱与权限边界。
+4. **回填 `data/providers/<provider>.yaml`**：根据实测结果补全 `verified_on`、`trust_by_source_type`、`partial_coverage_notes`、`known_gaps`（不得与 `coverage` 存在交集）与 `facts_source`；保持 `tool_names: "runtime-discovered via tools/list"`，不写入任何厂商工具名、端点 URL 或密钥。
+5. **运行自动化门禁**：执行以下两条命令，全部返回退出码 `0` 后再提交：
+   ```bash
+   python tools/validate.py --strict
+   python tools/check_report.py --path runs/<YYYY-MM-DD>/field_probe_<provider>.md
+   ```
+   `validate.py` 会自动扫描全部 `runs/*/field_probe*.md` 核对 38 字段统计口径，并校验 `priority` 全局唯一性、`mcp.json` 与 `data/providers/*.yaml` 清单一致性以及 `templates/field_probe.md` 字段对齐。
 
 ---
 

@@ -16,7 +16,7 @@ FAMAS v2.0 一致性校验器
   5 覆盖        能力所需语义字段的 provider 覆盖（assumption-driven 允许豁免）
   6 文档        markdown 相对链接、固定免责声明、版本号一致性
   7 合规闸      禁止词表能拦截越界样例且不误杀合规样例
-  8 一致性补强  工作流版本、provider 声明自洽、规则锚点、输出闸语法、覆盖表统计
+  8 一致性补强  工作流版本、provider 声明与优先级唯一性、mcp.json 对齐、规则锚点、输出闸语法、探针模板与多探针统计
   9 单一入口    根 SKILL.md 存在且平台无关、三平台目录已删、双语 README 声明兼容
 
 退出码：0 = 通过；1 = 有错误；2 = --strict 且有警告。
@@ -309,10 +309,22 @@ if core_ver:
 else:
     err("[一致性] core/SKILL.md 未声明 version")
 
+provider_ids: set[str] = set()
+provider_priorities: dict[int, list[str]] = {}
 for p in sorted(glob.glob("data/providers/*.yaml")):
     d = parsed.get(rel(p)) or {}
     if not isinstance(d, dict):
         continue
+    pid = d.get("id")
+    if not pid:
+        err(f"[一致性] provider {rel(p)} 缺少 id")
+    else:
+        provider_ids.add(str(pid))
+    prio = d.get("priority")
+    if isinstance(prio, bool) or not isinstance(prio, int):
+        err(f"[一致性] provider {rel(p)} 的 priority 必须为整数，当前为 {prio!r}")
+    else:
+        provider_priorities.setdefault(prio, []).append(f"{pid or Path(p).stem} ({rel(p)})")
     overlap = set(d.get("coverage", [])) & set(d.get("known_gaps", []))
     if overlap:
         err(f"[一致性] provider {rel(p)} 的 coverage 与 known_gaps 冲突: {sorted(overlap)}")
@@ -323,12 +335,33 @@ for p in sorted(glob.glob("data/providers/*.yaml")):
         if f not in fields_def:
             err(f"[一致性] provider {rel(p)} 的 known_gaps 含未定义字段 {f}")
 
+for prio, items in sorted(provider_priorities.items()):
+    if len(items) > 1:
+        err(f"[一致性] provider priority 冲突 ({prio}): {', '.join(items)}")
+
+mcp_cfg = parsed.get("mcp.json")
+if not isinstance(mcp_cfg, dict):
+    err("[一致性] mcp.json 缺失或根结构不是对象")
+else:
+    mcp_servers = set((mcp_cfg.get("mcpServers") or {}).keys())
+    mcp_optional = set(mcp_cfg.get("_optional_providers") or [])
+    mcp_dup = sorted(mcp_servers & mcp_optional)
+    if mcp_dup:
+        err(f"[一致性] mcp.json 中 mcpServers 与 _optional_providers 重复声明: {mcp_dup}")
+    mcp_all = mcp_servers | mcp_optional
+    missing_in_mcp = sorted(provider_ids - mcp_all)
+    if missing_in_mcp:
+        err(f"[一致性] mcp.json 遗漏 data/providers 中的数据源: {missing_in_mcp}")
+    extra_in_mcp = sorted(mcp_all - provider_ids)
+    if extra_in_mcp:
+        err(f"[一致性] mcp.json 声明了未在 data/providers 中定义的数据源: {extra_in_mcp}")
+
 rule_anchors = {
     "judgment/veto-rules.yaml": ["cross_document_recall", "benchmark_version_change"],
     "capabilities/periodic_report_reader.md": ["document_title_match", "rejected_cross_document"],
     "capabilities/devils_advocate.md": ["⑥ 来源身份反证"],
     "capabilities/performance_metrics.md": ["基准版本核对"],
-    "data/gateway.md": ["implausible_value", "指标级权限差异", "文档身份误召回"],
+    "data/gateway.md": ["implausible_value", "指标级权限差异", "文档身份误召回", "已实测源优先"],
     "data/semantic-fields.yaml": ["versioning", "retrieval_granularity"],
     "policies/source-trust.md": ["文档身份校验", "指标级无权限"],
     "templates/periodic_report_memo.md": ["not_retrievable_sections"],
@@ -349,24 +382,51 @@ else:
     except SyntaxError as e:
         err(f"[一致性] 输出闸语法错误: {e}")
 
-probe = Path("runs/2026-11-07/field_probe.md")
-if probe.exists():
+probe_tpl = Path("templates/field_probe.md")
+if not probe_tpl.exists():
+    err("[一致性] 缺少标准探针模板 templates/field_probe.md")
+else:
+    ttxt = probe_tpl.read_text(encoding="utf-8")
+    tpl_fields = re.findall(r"^\|\s*`([a-z_]+)`\s*\|", ttxt, re.M)
+    tpl_counts = Counter(tpl_fields)
+    tpl_dups = sorted(f for f, c in tpl_counts.items() if c > 1)
+    if tpl_dups:
+        err(f"[一致性] templates/field_probe.md 存在重复语义字段: {tpl_dups}")
+    tpl_missing = sorted(set(fields_def) - set(tpl_fields))
+    if tpl_missing:
+        err(f"[一致性] templates/field_probe.md 遗漏语义字段: {tpl_missing}")
+    tpl_unknown = sorted(set(tpl_fields) - set(fields_def))
+    if tpl_unknown:
+        err(f"[一致性] templates/field_probe.md 含未定义语义字段: {tpl_unknown}")
+    for anchor in ("trust_by_source_type", "source_conflicts", "**统计**：OK"):
+        if anchor not in ttxt:
+            err(f"[一致性] templates/field_probe.md 缺少必备区块/锚点: {anchor}")
+
+for probe_path in sorted(glob.glob("runs/*/field_probe*.md")):
+    probe = Path(probe_path)
     ptxt = probe.read_text(encoding="utf-8")
     rows = re.findall(
         r"^\|\s*`([a-z_]+)`\s*\|\s*\*{0,2}(OK|PARTIAL|MISS|N/A)\*{0,2}\s*\|",
         ptxt, re.M,
     )
+    row_fields = [f for f, _ in rows]
+    dup_fields = sorted(f for f, c in Counter(row_fields).items() if c > 1)
+    if dup_fields:
+        err(f"[一致性] {rel(probe_path)} 覆盖表存在重复字段: {dup_fields}")
+    unknown_fields = sorted(set(row_fields) - set(fields_def))
+    if unknown_fields:
+        err(f"[一致性] {rel(probe_path)} 覆盖表含未定义字段: {unknown_fields}")
     counts = Counter(s for _, s in rows)
     actual = (counts["OK"], counts["PARTIAL"], counts["MISS"], counts["N/A"])
     m = re.search(r"\*\*统计\*\*：OK (\d+) · PARTIAL (\d+) · MISS (\d+) · N/A (\d+)", ptxt)
     if not m:
-        warn("[一致性] field_probe.md 缺少可解析的覆盖统计行")
+        warn(f"[一致性] {rel(probe_path)} 缺少可解析的覆盖统计行")
     else:
         declared = tuple(int(x) for x in m.groups())
         if declared != actual:
-            err(f"[一致性] 覆盖表统计不一致：声明 {declared}，实际 {actual}")
+            err(f"[一致性] {rel(probe_path)} 覆盖表统计不一致：声明 {declared}，实际 {actual}")
         if sum(actual) != len(fields_def):
-            err(f"[一致性] 覆盖表字段数 {sum(actual)} != 语义字段字典 {len(fields_def)}")
+            err(f"[一致性] {rel(probe_path)} 覆盖表字段数 {sum(actual)} != 语义字段字典 {len(fields_def)}")
 
 # ---------- 9 单一入口（平台无关） ----------
 root_skill = Path("SKILL.md")
