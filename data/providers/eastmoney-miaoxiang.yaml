@@ -5,6 +5,10 @@ trust: L2
 priority: 30
 status: "公开资料显示 2026 年已面向 AI 助手提供金融数据与选股类技能包"
 
+trust_by_source_type:
+  disclosure_original: L1
+  structured_api: L2
+
 auth:
   recommended: "按厂商页面说明在宿主客户端安装技能包 / 完成账号授权"
   alternative: "厂商提供的 API 授权方式"

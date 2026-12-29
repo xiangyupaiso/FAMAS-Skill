@@ -246,19 +246,74 @@ for wid, d in workflows.items():
         err(f"[编排] {wid} 展开后 synthesis 不是最后一步")
 
 # ---------- 5 字段覆盖 ----------
+TRUST_RANK = {"L1": 1, "L2": 2, "L3": 3, "L4": 4}
+VALID_SOURCE_TYPES = {"disclosure_original", "structured_api", "assumption-driven", "user_input"}
+EXTERNAL_SOURCE_TYPES = {"disclosure_original", "structured_api"}
+
+providers_by_id: dict[str, dict] = {}
+for p in sorted(glob.glob("data/providers/*.yaml")):
+    d = parsed.get(rel(p)) or {}
+    if not isinstance(d, dict):
+        continue
+    pid = d.get("id")
+    if not pid:
+        err(f"[覆盖] provider {rel(p)} 缺少 id")
+        continue
+    if pid != Path(p).stem:
+        err(f"[覆盖] provider {rel(p)} 的 id ({pid}) 与文件名不一致")
+    providers_by_id[pid] = d
+
 covered: set[str] = set()
-for p in glob.glob("data/providers/*.yaml"):
-    covered |= set((parsed.get(rel(p)) or {}).get("coverage", []))
+for d in providers_by_id.values():
+    covered |= set(d.get("coverage", []))
 needed = {f for c in caps for f in c.get("requires", [])}
 assumption_driven = {
     f for f, meta in fields_def.items()
     if isinstance(meta, dict) and meta.get("source_type") == "assumption-driven"
 }
-for f in sorted(needed - covered - assumption_driven):
-    err(f"[覆盖] 语义字段 {f} 无任何 provider 声明覆盖，且未标 assumption-driven")
+user_input_fields = {
+    f for f, meta in fields_def.items()
+    if isinstance(meta, dict) and meta.get("source_type") == "user_input"
+}
+
+for f, meta in fields_def.items():
+    if not isinstance(meta, dict):
+        err(f"[覆盖] 语义字段 {f} 定义格式非法")
+        continue
+    st = meta.get("source_type")
+    if st not in VALID_SOURCE_TYPES:
+        err(f"[覆盖] 语义字段 {f} 缺少或声明了非法 source_type: {st!r}")
+    if f not in needed and meta.get("status") != "reserved":
+        err(f"[覆盖] 语义字段 {f} 未被任何能力引用，且未标注 status: reserved")
+
+for f in sorted(needed - covered - assumption_driven - user_input_fields):
+    err(f"[覆盖] 语义字段 {f} 无任何 provider 声明覆盖，且未标 assumption-driven/user_input")
 for f in sorted(assumption_driven):
     if "assumptions" not in Path("capabilities/cost_model.md").read_text(encoding="utf-8"):
         err(f"[覆盖] 假设驱动字段 {f} 缺少能力侧的 assumptions 处理说明")
+
+
+def effective_trust(provider: dict, source_type: str | None) -> str | None:
+    tmap = provider.get("trust_by_source_type")
+    if isinstance(tmap, dict) and source_type in tmap:
+        return tmap[source_type]
+    return provider.get("trust")
+
+
+for f in sorted(needed):
+    meta = fields_def.get(f) or {}
+    if not isinstance(meta, dict):
+        continue
+    st = meta.get("source_type")
+    if st not in EXTERNAL_SOURCE_TYPES:
+        continue
+    if meta.get("trust_min") == "L1":
+        l1_providers = [
+            pid for pid, d in providers_by_id.items()
+            if f in d.get("coverage", []) and effective_trust(d, st) == "L1"
+        ]
+        if not l1_providers:
+            err(f"[覆盖] L1 语义字段 {f} (source_type={st}) 没有任何 provider 提供 L1 可信路径")
 
 # ---------- 6 文档 ----------
 for doc in ["README.md", "MIGRATION.md", "SETUP.md", "core/SKILL.md",
@@ -313,15 +368,97 @@ for p in sorted(glob.glob("data/providers/*.yaml")):
     d = parsed.get(rel(p)) or {}
     if not isinstance(d, dict):
         continue
-    overlap = set(d.get("coverage", [])) & set(d.get("known_gaps", []))
+    cov_set = set(d.get("coverage", []))
+    gap_set = set(d.get("known_gaps", []))
+    part_set = set(d.get("partial_coverage", []))
+    overlap = cov_set & gap_set
     if overlap:
         err(f"[一致性] provider {rel(p)} 的 coverage 与 known_gaps 冲突: {sorted(overlap)}")
-    for k, v in (d.get("trust_by_source_type") or {}).items():
-        if v not in {"L1", "L2", "L3", "L4"}:
-            err(f"[一致性] provider {rel(p)} 的 trust_by_source_type.{k} 非法等级 {v}")
+    if part_set & cov_set:
+        err(f"[一致性] provider {rel(p)} 的 partial_coverage 与 coverage 冲突: {sorted(part_set & cov_set)}")
+    if part_set & gap_set:
+        err(f"[一致性] provider {rel(p)} 的 partial_coverage 与 known_gaps 冲突: {sorted(part_set & gap_set)}")
+    for f in d.get("partial_coverage", []):
+        if f not in fields_def:
+            err(f"[一致性] provider {rel(p)} 的 partial_coverage 含未定义字段 {f}")
+    tmap = d.get("trust_by_source_type") or {}
+    if tmap and not isinstance(tmap, dict):
+        err(f"[一致性] provider {rel(p)} 的 trust_by_source_type 必须是映射")
+    elif isinstance(tmap, dict):
+        for k, v in tmap.items():
+            if k not in EXTERNAL_SOURCE_TYPES:
+                err(f"[一致性] provider {rel(p)} 的 trust_by_source_type 含非法来源类型 {k}")
+            if v not in TRUST_RANK:
+                err(f"[一致性] provider {rel(p)} 的 trust_by_source_type.{k} 非法等级 {v}")
+        if d.get("trust") == "L3" and tmap.get("disclosure_original") == "L1":
+            err(f"[一致性] L3 provider {rel(p)} 不得声明 disclosure_original: L1")
     for f in d.get("known_gaps", []):
         if f not in fields_def:
             err(f"[一致性] provider {rel(p)} 的 known_gaps 含未定义字段 {f}")
+    pnotes = d.get("partial_coverage_notes") or {}
+    if isinstance(pnotes, dict):
+        declared_fields = cov_set | gap_set | part_set
+        for f in pnotes:
+            if f not in fields_def:
+                err(f"[一致性] provider {rel(p)} 的 partial_coverage_notes 含未定义字段 {f}")
+            elif f not in declared_fields:
+                err(f"[一致性] provider {rel(p)} 的 partial_coverage_notes.{f} 未在 coverage / known_gaps / partial_coverage 中声明")
+
+# provider 跨文件一致性：data/providers/*.yaml <-> mcp.json <-> SETUP.md
+mcp = parsed.get("mcp.json") or {}
+setup_txt = Path("SETUP.md").read_text(encoding="utf-8") if Path("SETUP.md").exists() else ""
+if isinstance(mcp, dict):
+    mcp_servers = mcp.get("mcpServers") or {}
+    mcp_optional = mcp.get("_optional_providers") or []
+    mcp_server_ids = set(mcp_servers.keys()) if isinstance(mcp_servers, dict) else set()
+    mcp_optional_ids = set(mcp_optional) if isinstance(mcp_optional, list) else set()
+    dup_mcp = mcp_server_ids & mcp_optional_ids
+    if dup_mcp:
+        err(f"[一致性] mcp.json 中 mcpServers 与 _optional_providers 重复声明: {sorted(dup_mcp)}")
+    mcp_all_ids = mcp_server_ids | mcp_optional_ids
+    manifest_ids = set(providers_by_id.keys())
+    for pid in sorted(manifest_ids - mcp_all_ids):
+        err(f"[一致性] provider {pid} 存在于 data/providers/ 但未在 mcp.json 中登记")
+    for pid in sorted(mcp_all_ids - manifest_ids):
+        err(f"[一致性] mcp.json 登记了未知 provider {pid}（data/providers/ 无对应清单）")
+    for pid in sorted(manifest_ids):
+        if f"`{pid}`" not in setup_txt:
+            err(f"[一致性] provider {pid} 未在 SETUP.md 中记录接入说明")
+
+    def extract_env_vars(node) -> set[str]:
+        found: set[str] = set()
+        if isinstance(node, str):
+            found.update(re.findall(r"\$\{([A-Z0-9_]+)\}", node))
+        elif isinstance(node, dict):
+            for k, v in node.items():
+                if str(k).startswith("_"):
+                    continue
+                found.update(extract_env_vars(v))
+        elif isinstance(node, list):
+            for v in node:
+                found.update(extract_env_vars(v))
+        return found
+
+    if isinstance(mcp_servers, dict):
+        for pid, srv in mcp_servers.items():
+            if pid not in providers_by_id or not isinstance(srv, dict):
+                continue
+            d = providers_by_id[pid]
+            auth = d.get("auth") or {}
+            auth_text = json.dumps(auth, ensure_ascii=False)
+            recommended = str(auth.get("recommended", "")) if isinstance(auth, dict) else ""
+            srv_type = str(srv.get("_type", ""))
+            for var in sorted(extract_env_vars(srv)):
+                if var not in auth_text:
+                    err(f"[一致性] provider {pid} 在 mcp.json 使用环境变量 {var}，但 data/providers/{pid}.yaml 的 auth 未对齐该变量")
+                if var not in setup_txt:
+                    err(f"[一致性] provider {pid} 在 mcp.json 使用环境变量 {var}，但 SETUP.md 未记录该变量")
+            if srv_type.startswith("remote-http") and not re.search(r"远程|http", recommended, re.I):
+                err(f"[一致性] provider {pid} 在 mcp.json 为 {srv_type}，但 data/providers/{pid}.yaml auth.recommended 未对齐远程 HTTP 模式")
+            if srv_type.startswith("stdio") and "stdio" not in recommended.lower():
+                err(f"[一致性] provider {pid} 在 mcp.json 为 {srv_type}，但 data/providers/{pid}.yaml auth.recommended 未对齐 stdio 模式")
+            if srv_type == "host-connector" and not re.search(r"宿主|connector", recommended, re.I):
+                err(f"[一致性] provider {pid} 在 mcp.json 为 host-connector，但 data/providers/{pid}.yaml auth.recommended 未对齐宿主连接器模式")
 
 rule_anchors = {
     "judgment/veto-rules.yaml": ["cross_document_recall", "benchmark_version_change"],

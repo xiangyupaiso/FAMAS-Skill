@@ -5,6 +5,10 @@ trust: L2
 priority: 40
 status: "公开资料显示 2026 年已开放覆盖多类资产的 MCP 工具集"
 
+trust_by_source_type:
+  disclosure_original: L1
+  structured_api: L2
+
 auth:
   recommended: "按厂商文档在宿主客户端配置"
   token_location: "宿主客户端 / 环境变量，本仓库不存放"

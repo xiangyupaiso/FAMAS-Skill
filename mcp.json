@@ -3,6 +3,11 @@
   "_version": "2.0.0",
   "_do_not_commit_real_credentials": true,
   "mcpServers": {
+    "wind-alice": {
+      "_type": "host-connector",
+      "_connector_id": "wind-finance",
+      "_note": "已在宿主客户端完成授权的内置连接器（Wind Alice 万得金融数据）；由宿主托管 OAuth/令牌，无需手动填写 URL 或密钥，详见 SETUP.md 第 5.1 节"
+    },
     "ifind": {
       "_type": "remote-http-oauth",
       "url": "https://<IFIND_MCP_ENDPOINT>/mcp",
@@ -18,7 +23,8 @@
       "url": "https://<WIND_AIFIN_MCP_ENDPOINT>/mcp",
       "headers": {
         "Authorization": "Bearer ${FAMAS_WIND_TOKEN}"
-      }
+      },
+      "_note": "主推远程 HTTP + Bearer ${FAMAS_WIND_TOKEN}；若按厂商文档改用本地 stdio MCP，可通过 env 传入同一密钥（厂商文档中可能称为 WIND_API_KEY）"
     },
     "tushare": {
       "_type": "stdio",

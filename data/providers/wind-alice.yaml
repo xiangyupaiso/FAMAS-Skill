@@ -85,6 +85,9 @@ known_gaps:
   - turnover_history
   - trading_costs
   - assumption_tables
+  - macro_rates
+  - research_reports
+  - policy_text
 known_gaps_note: "manager_commentary / manager_outlook / narrative_history 在目标文档（005827.OF 2026Q3 / 2026H1）中未命中；其他基金同名章节可被检索到但一律 rejected_cross_document。见 capabilities/periodic_report_reader.md"
 
 tool_names: "runtime-discovered via tools/list"

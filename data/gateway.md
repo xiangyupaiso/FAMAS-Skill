@@ -36,16 +36,19 @@
 ## 三、选源规则
 
 ```
-候选 = 已连接 && 已授权 && 该字段在 coverage 中 && trust >= field.trust_min && trust >= capability.trust_min
-排序 = trust 升序(L1 优先) -> provider.priority 升序 -> 本次会话已成功调用过的源优先
+effective_trust = provider.trust_by_source_type.get(field.source_type, provider.trust)
+候选 = 已连接 && 已授权 && 该字段在 coverage 中 && effective_trust >= field.trust_min && effective_trust >= capability.trust_min
+排序 = effective_trust 升序(L1 优先) -> provider.priority 升序 -> 本次会话已成功调用过的源优先
 执行 = 取首个；失败则按降级路径尝试次优源
 ```
 
 - 能力注册表的 `trust_min` 与字段的 `trust_min` **取更严者**
 - 未通过过滤的字段 → 写入 `missing_fields`，依赖它的计算跳过
-- 不允许为了满足字段而降低可信度等级
-- **混合可信度 provider**（2026-11-07 首跑新增）：同一连接器可同时提供一手披露文件与结构化接口。若 provider 声明了 `trust_by_source_type`，选源时按**字段所走的来源类型**取对应等级，而不是按 `trust` 整体值一刀切。例：公告 / 定期报告 / 招募说明书原文片段走 `disclosure_original: L1`，档案 / 业绩 / 持仓 / 财务等结构化接口走 `structured_api: L2`。否则 `trust_min: L1` 的字段会被一个整体标 L2 的源错误过滤。
-- **假设驱动字段**（`source_type: assumption-driven`，如 `trading_costs`）：不从 provider 取数，允许没有 coverage 声明；由能力单元使用 `assumptions` 默认参数计算，输出标 `estimated: true` 并列入 `missing_fields` 提示，不得伪装成实测数据
+- 不允许为了满足字段而降低可信度等级（严格保持 `L1 > L2 > L3 > L4`）
+- **确定性 `source_type` 查表规则**（混合可信度 provider）：`data/semantic-fields.yaml` 中每个字段显式声明 `source_type`（`disclosure_original` | `structured_api` | `assumption-driven` | `user_input`）。选源时按以下确定性规则求值：
+  1. `disclosure_original` / `structured_api`：优先查 `provider.trust_by_source_type[field.source_type]`，若 provider 未声明该键或未声明 `trust_by_source_type` 则回退到 `provider.trust`。例：持牌数据源提供公告 / 定期报告 / 招募说明书原文片段走 `disclosure_original: L1`，结构化接口走 `structured_api: L2`；不提供一手披露原文的源（如 `tushare` 保持 `L2`、`akshare` 保持 `L3`）不声明 `disclosure_original: L1`。
+  2. `assumption-driven`（如 `trading_costs`）：不从 provider 取数，允许没有 coverage 声明；由能力单元使用 `assumptions` 默认参数计算，输出标 `estimated: true` 并列入 `missing_fields` 提示，不得伪装成实测数据。
+  3. `user_input`（如 `portfolio_input`）：由用户在本次会话内输入，遵循双重授权、不写入仓库，不从外部 MCP provider 取数。
 
 ---
 

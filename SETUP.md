@@ -26,8 +26,11 @@ FAMAS 不绑定厂商。按你的账号条件选一个或多个，Core 会按 `p
 | 组合 | 适合 | 包含 |
 |---|---|---|
 | **免费起步** | 只想先跑通链路 | `tushare`（需 token）+ `akshare`（本地开源，L3） |
-| **基金分析推荐** | 个人投资者做基金深度分析 | 基金评价类（`shzq-jihui`）+ 综合行情类（`ifind` 或 `eastmoney-miaoxiang`）+ `tushare` 兜底 |
-| **专业投研** | 已有机构终端账号 | `wind-aifin` + `ifind` + `swhy-research`（机构客户）+ `xinhua-finance` |
+| **基金分析推荐** | 个人投资者做基金深度分析 | 基金评价类（`shzq-jihui`）+ 综合行情类（`ifind` 或 `eastmoney-miaoxiang` 或 `tdx`）+ `tushare` 兜底 |
+| **专业投研** | 已有机构终端账号 | `wind-alice`（宿主连接器）/ `wind-aifin` + `ifind` + `juyuan`（企业数据地图）+ `swhy-research`（机构客户）+ `xinhua-finance` |
+
+- `juyuan`（恒生聚源数据地图 MCP）：多为机构/企业授权，完整覆盖定期报告、财务报表、审计意见与公告原文，按厂商文档在宿主客户端配置。
+- `tdx`（通达信 MCP）：覆盖多资产行情、ETF 联接映射与基金公告，按厂商文档在宿主客户端配置。
 
 > 各厂商覆盖字段、授权方式、等级见 `data/providers/*.yaml`。**接入地址、工具名、额度与开通条件以厂商官方文档为准**，本仓库只声明语义需求，不内置端点。
 
@@ -35,19 +38,21 @@ FAMAS 不绑定厂商。按你的账号条件选一个或多个，Core 会按 `p
 
 ## 2. 三种授权方式
 
-### A. 远程 MCP + OAuth 2.1（推荐）
+### A. 远程 MCP + OAuth 2.1 / Bearer Token（推荐）
 
 1. 在宿主客户端的 MCP/连接器管理里新增服务器，填入厂商提供的 MCP 地址。
-2. 客户端打开浏览器授权页，**你登录并确认 scopes**（唯一的人工步骤）。
-3. 客户端保存短期令牌并自动刷新；FAMAS 此后无需再问。
+2. 支持 OAuth 2.1 的源（如 `ifind`）：客户端打开浏览器授权页，**你登录并确认 scopes**（唯一的人工步骤），客户端保存短期令牌并自动刷新。
+3. 使用远程 HTTP + Bearer Token 的源（如 `wind-aifin` 主配置）：在环境变量中设置 `FAMAS_WIND_TOKEN`，按 `mcp.json` 通过 `Authorization: Bearer ${FAMAS_WIND_TOKEN}` 传入。
 4. 若返回 401 或授权页卡在 localhost 回调，见第 6 节。
 
 ### B. 本地 stdio MCP + API Key
 
-1. 在厂商平台注册账号，取得 API Key / Token（各厂商命名不同，如 `WIND_API_KEY`、Tushare token）。
+1. 在厂商平台注册账号，取得 API Key / Token（例如 `tushare` 的 token 统一写入 `FAMAS_TUSHARE_TOKEN`；若将 `wind-aifin` 改走本地 stdio 备选方案，也可将同一 `FAMAS_WIND_TOKEN` 映射至厂商文档要求的变量名如 `WIND_API_KEY`）。
 2. 把 Key 放进**环境变量或本地未跟踪的配置文件**，例如：
 
 ```bash
+export FAMAS_WIND_TOKEN="你的key"      # wind-aifin（主推远程 HTTP，亦可用于本地 stdio 备选）
+export FAMAS_TUSHARE_TOKEN="你的key"   # tushare（本地 stdio）
 export FAMAS_<PROVIDER>_TOKEN="你的key"
 ```
 
