@@ -60,10 +60,11 @@ MAX_COMPLIANCE_SECTION_LINES = 25
 DATE_MARKER_RE = re.compile(
     r"\b\d{4}-\d{2}(?:-\d{2})?\b|\b\d{4}(?:Q[1-4]|H[12])\b|\d{4}年|报告期|时点|截止"
 )
-CONFIDENCE_CAP_RE = re.compile(
-    r"(?:confidence_cap|(?:本轮)?结论强度)[*`'\"]*\s*(?:为|[:：=])\s*[*`'\"]*(weak|invalid)\b",
+LOW_CONFIDENCE_RE = re.compile(
+    r"(?:confidence_cap|(?:本轮)?结论强度|置信度上限)[*`'\"]*\s*(?:为\s*|[:：=|]\s*)[*`'\"]*(weak|invalid)\b",
     re.I,
 )
+CONFIDENCE_CAP_RE = LOW_CONFIDENCE_RE
 
 DOC_IDENTITY_MARKERS = (
     "document_title_match", "rejected_cross_document", "not_retrievable",
@@ -71,6 +72,13 @@ DOC_IDENTITY_MARKERS = (
 )
 BENCHMARK_MARKERS = (
     "生效日", "版本核对", "benchmark_version", "基准变更", "未核对", "versioning",
+)
+VETO_BANNER_RE = re.compile(
+    r"前提不成立(?:（一票否决）|\(一票否决\))?(?:\*\*)?\s*[:：]"
+    r"|一票否决项已触发"
+)
+RATING_OR_TIER_RE = re.compile(
+    r"星级\s*[:：]\s*(?:[1-5]|★+)|适配度\s*(?:[:：]\s*|\s+)(?:高|中|低)"
 )
 
 
@@ -137,12 +145,10 @@ def strip_meta(text: str) -> str:
     return "\n".join(lines[: heading_idx + 1] + cleaned_section + lines[section_end:])
 
 
-def scan(path: Path, words: list[str]) -> tuple[list[str], list[str]]:
+def scan_text(raw: str, words: list[str]) -> tuple[list[str], list[str]]:
     errors: list[str] = []
     warnings: list[str] = []
-    raw = path.read_text(encoding="utf-8")
     body = strip_meta(raw)
-    name = path.name
 
     # 1 禁止词（正文）
     hits = [w for w in words if w in body]
@@ -192,18 +198,27 @@ def scan(path: Path, words: list[str]) -> tuple[list[str], list[str]]:
     if "estimated" in raw.lower() and not re.search(r"估算|假设驱动|assumption", raw, re.I):
         errors.append("出现 estimated 标记但未说明其为估算/假设驱动，存在伪装成实测的风险")
 
-    # 8 结论强度与星级的一致性
-    cap_match = CONFIDENCE_CAP_RE.search(raw)
-    if cap_match:
-        cap_level = cap_match.group(1).lower()
-        if re.search(r"星级\s*[:：]\s*[1-5]|适配度\s*[:：]\s*(高|中|低)", raw):
-            errors.append(f"结论强度 {cap_level} 却仍输出星级或适配度分档")
+    # 8 结论强度 / 一票否决与星级/适配度分档的一致性
+    cap_match = LOW_CONFIDENCE_RE.search(body)
+    has_veto_banner = bool(VETO_BANNER_RE.search(body))
+    if (cap_match or has_veto_banner) and RATING_OR_TIER_RE.search(body):
+        reasons = []
+        if cap_match:
+            reasons.append(f"结论强度 {cap_match.group(1).lower()}")
+        if has_veto_banner:
+            reasons.append("一票否决已触发")
+        errors.append(f"{'且'.join(reasons)}，却仍输出星级或适配度分档")
 
     return errors, warnings
 
 
+def scan(path: Path, words: list[str]) -> tuple[list[str], list[str]]:
+    raw = path.read_text(encoding="utf-8")
+    return scan_text(raw, words)
+
+
 def self_test(words: list[str]) -> list[str]:
-    """检查器自身自检：越界能拦、合规不误杀、末尾合规清单豁免、正文绕过必拦。"""
+    """检查器自身自检：越界能拦、合规不误杀、末尾合规清单豁免、正文绕过必拦、降级/否决抑制生效。"""
     problems: list[str] = []
     violating = "综合来看该基金值得入手，建议配置，建议加仓，优先关注，目标价 1.25，稳赚无风险收益。"
     compliant = "该基金对稳健型投资者的适配度为中等，需关注规模变化与经理任职状态。"
@@ -234,6 +249,32 @@ def self_test(words: list[str]) -> list[str]:
         problems.append("自检失败：正文 C1 行绕过未被拦截")
     if not [w for w in words if w in strip_meta(bypass_meta)]:
         problems.append("自检失败：任意 compliance-meta 注释块绕过未被拦截")
+
+    base_report = (
+        "## 基金测试报告\n"
+        "- 数据时点：来源：测试接口 · 时点：2026-09-30 · 等级：L2\n"
+        "- 未取到字段：无\n"
+        "- 来源分歧：无\n"
+        f"{DISCLAIMER}\n"
+    )
+    weak_with_rating = base_report + "- 置信度上限：weak\n- 星级：4\n"
+    invalid_with_tier = base_report + "- 置信度上限：invalid\n- 稳健型：适配度 高\n"
+    veto_with_rating = base_report + "- **前提不成立**：以下一票否决项已触发 → liquidation_line\n- 星级：3\n"
+    veto_suppressed = (
+        base_report
+        + "- **前提不成立**：以下一票否决项已触发 → liquidation_line\n"
+        + "- 置信度上限：invalid\n"
+        + "- 本轮不输出星级与适配度分档，仅关注失效条件。\n"
+    )
+    if not scan_text(weak_with_rating, words)[0]:
+        problems.append("自检失败：confidence_cap=weak 输出星级未被拦截")
+    if not scan_text(invalid_with_tier, words)[0]:
+        problems.append("自检失败：confidence_cap=invalid 输出适配度分档未被拦截")
+    if not scan_text(veto_with_rating, words)[0]:
+        problems.append("自检失败：触发一票否决横幅输出星级未被拦截")
+    suppressed_errs, suppressed_warns = scan_text(veto_suppressed, words)
+    if suppressed_errs or suppressed_warns:
+        problems.append(f"自检失败：合规的降级/否决抑制报告被误杀: {suppressed_errs + suppressed_warns}")
     return problems
 
 

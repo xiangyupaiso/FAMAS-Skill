@@ -46,3 +46,4 @@
 | `decision_memo.md` | 四段式决策备忘（四段式框架） | `data-quality/cross_source_verify`、`data-quality/provenance_audit`、`events/alert_reassessment`、`events/corporate_action_impact`、`events/manager_change_impact`、`events/quarterly_holdings_review`、`judgment/institutional_evidence`、`judgment/thesis_challenge`、`lifecycle/fund_replacement`、`lifecycle/goal_backsolve`、`lifecycle/suitability_check`、`research/manager_narrative_drift`、`research/skill_vs_luck` |
 | `periodic_report_memo.md` | 定期报告阅读备忘（季报/半年报/年报） | `events/periodic_report_deep_read`、`research/report_consistency_check` |
 | `calibration_report.md` | 决策日志季度校准报告 | `judgment/quarterly_calibration` |
+| `field_probe.md` | 新增数据源标准探针记录模板（归档至 `runs/<YYYY-MM-DD>/field_probe_<provider>.md`） | `SETUP.md` §5.2（非工作流 `render` 模板，用于实测探针归档） |
