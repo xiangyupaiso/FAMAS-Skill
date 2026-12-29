@@ -208,7 +208,7 @@ Codex / TRAE 无需命令，直接自然语言；`core/router.md` 统一判定�
 
 | 检查器 | 职责 |
 |---|---|
-| `tools/validate.py`（现为 **10 组**） | 新增：工作流版本与 Core 一致、provider `coverage`/`known_gaps` 不冲突、`trust_by_source_type` 等级合法、规则锚点齐备、输出闸语法、`field_probe.md` 覆盖表统计自洽且总数等于语义字段数、单一入口校验及文档漂移校验 |
+| `tools/validate.py`（现为 **11 组**） | 新增：工作流版本与 Core 一致、provider `coverage`/`known_gaps` 不冲突、`trust_by_source_type` 等级合法、规则锚点齐备、输出闸语法、`field_probe.md` 覆盖表统计自洽且总数等于语义字段数、单一入口校验、文档漂移校验及路由与绑定校验 |
 | `tools/check_report.py`（新增） | 输出闸：禁止词（**合规元描述豁免**，修复自误伤根因）、固定免责声明逐字、溯源等级与时点、数据缺口与分歧、文档身份校验标记、基准版本核对、`estimated` 标注、`weak` 下不得出星级；内置自检 + `--strict` |
 
 顺带把 **24 条工作流版本统一为 2.0.0**（此前 17 条早期工作流未与 `core/SKILL.md` 的 `2.0.0` 对齐）。

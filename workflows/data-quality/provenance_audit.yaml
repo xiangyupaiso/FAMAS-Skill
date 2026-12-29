@@ -17,18 +17,19 @@ defaults:
   check_clause_consistency: true
 steps:
   - use: fund_profile
-    with: {fund_code: "$inputs.report_ref.fund_code"}
-  - parallel:
-      - performance_metrics
-      - relative_compare
+    with: {fund_code: "$runtime.report_fund_code"}
+  - use: performance_metrics
+    with: {fund_code: "$runtime.report_fund_code", lookback: "$runtime.report_window"}
+  - use: relative_compare
+    with: {fund_codes: "$runtime.report_fund_codes", dimensions: "auto"}
   - conditional:
-      when: "$inputs.report_ref.has_periodic_report == true or $inputs.report_type != ''"
+      when: "$inputs.report_type != '' or $inputs.report_period != ''"
       use: periodic_report_reader
-      with: {fund_code: "$inputs.report_ref.fund_code", report_type: "$inputs.report_type", report_period: "$inputs.report_period"}
+      with: {fund_code: "$runtime.report_fund_code", report_type: "$inputs.report_type", report_period: "$inputs.report_period"}
   - use: devils_advocate
     with: {upstream_blocks: "$steps"}
   - use: synthesis
-    with: {lens: "risk", upstream_blocks: "$steps"}
+    with: {lens: "risk", report_ref: "$inputs.report_ref", upstream_blocks: "$steps"}
 render: decision_memo
 notes:
   - "逐项核对报告中每个关键数字是否有 source + as_of + confidence，缺项列为审计发现"

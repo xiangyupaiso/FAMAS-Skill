@@ -18,7 +18,6 @@ capability_hints:
   - index_series
   - fund_reports
   - macro_data
-  - fund_analytics
 
 coverage:
   - fund_basic
@@ -30,8 +29,6 @@ coverage:
   - peer_nav
   - holdings
   - macro_rates
-  - fee_schedule
-  - manager_roster
 
 tool_names: "runtime-discovered via tools/list"
 endpoint: "见 Tushare 官方 MCP 文档，本文件不内置端点"

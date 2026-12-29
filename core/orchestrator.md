@@ -44,10 +44,31 @@
 
 ## 四、参数覆盖与变量
 
-- 变量引用统一用 `$`，如 `$inputs.fund_code`、`$steps.performance.sharpe_ratio`
-- `with` 中的覆盖只作用于本次 `include`，不污染被调用工作流的定义
+- 变量引用统一用 `$`，仅支持三类根命名空间：`$inputs.<name>`、`$steps[.<step_id>[.<field>]]`、`$runtime.<key>`；列表字面量形式如 `"[$inputs.held_fund, $inputs.candidate_fund]"` 中每项遵循同一路径规则
+- `with` 中的覆盖只作用于本次 `include` 或该步骤，不污染被调用工作流的定义
 - 用户参数优先级 > 工作流默认值 > 能力默认值
 - **参数继承**：步骤未显式写 `with` 时，按「同名 inputs → 上游同名输出块 → 能力默认值」自动注入；仍缺失则标 `missing_fields`，不静默留空
+- **`loop` 迭代与列表抽取**：`loop` 遍历 `watchlist` / `holdings` / `fund_codes` / `candidate_pool` / `decision_log_refs` 等集合时，逐项自动绑定目标 `fund_code` 传给单基金能力，并可同时通过 `loop.with` 传入额外参数（如 `lookback`、`horizon`、`report_period`）；`relative_compare` 接收 `holdings` 或 `candidate_pool` 列表时自动抽取其中的 6 位基金代码列表
+- **路径合法性规则**：
+  - `$inputs.<name>`：`<name>` 必须在当前工作流 `inputs` 中声明；标量类型（`string` / `number` / `integer` / `boolean`）和 `list` 类型**禁止点号解引用**（如 `$inputs.report_ref.fund_code`、`$inputs.holdings.codes` 均非法）；`object` 类型除非显式声明子属性，否则整体传入
+  - `$steps` / `$steps.<ref>` / `$steps.<ref>.<field>`：`<ref>` 必须指向当前步骤之前已执行的步骤能力 ID 或 `loop.as` 别名；带 `.<field>` 时，`<field>` 必须存在于 `contracts/famas.contract.json` 对应契约块的 `fields` 中，**禁止对列表/标量字段继续深层点号解引用**（如 `$steps.universe_scan.candidate_pool.top_n_codes` 非法）
+  - `$runtime.<key>`：`<key>` 必须在下表已登记的运行时上下文键清单中，未登记的 `$runtime.*` 键由校验器直接拒绝
+- **已登记 `$runtime.*` 上下文键**：
+
+| 运行时键 | 类型 | 语义与来源 |
+|---|---|---|
+| `$runtime.as_of` | `string` | 本次分析基准日期（`YYYY-MM-DD`），由编排器按执行时点注入 |
+| `$runtime.high_priority_alerts_count` | `integer` | `core/d_monitor` 规则求值后命中的高优先级预警条数 |
+| `$runtime.first_high_alert_id` | `string` | `core/d_monitor` 命中的首个高优先级预警的 `alert_id` |
+| `$runtime.first_high_alert_fund_code` | `string` | `core/d_monitor` 命中的首个高优先级预警对应的 `fund_code` |
+| `$runtime.first_high_alert_type` | `string` | `core/d_monitor` 命中的首个高优先级预警对应的 `alert_type` |
+| `$runtime.resolved_alert_fund_code` | `string` | `events/alert_reassessment` 解析后的 `fund_code`（优先取 `$inputs.fund_code`；仅传 `$inputs.alert_id` 时由编排器按 `alert_id` 从会话预警记录解析） |
+| `$runtime.resolved_alert_type` | `string` | `events/alert_reassessment` 解析后的 `alert_type`（优先取 `$inputs.alert_type`；仅传 `$inputs.alert_id` 时由编排器按 `alert_id` 从会话预警记录解析） |
+| `$runtime.latest_annual_period` | `string` | 目标基金已披露的最新年度报告期（`YYYY`），由编排器按披露日历解析 |
+| `$runtime.report_fund_code` | `string` | 编排器从 `$inputs.report_ref` 解析出的单一目标基金代码（无法解析时标 `missing_fields`） |
+| `$runtime.report_window` | `string` | 编排器从 `$inputs.report_ref` 解析出的业绩观测窗口（未注明时回退能力默认值 `3y`） |
+| `$runtime.report_fund_codes` | `list` | 编排器从 `$inputs.report_ref` 解析出的待对比基金代码列表 |
+
 - **上下文透传**：`synthesis` 可接收 `investor_profile`、`alert_context`、`baseline_report_ref`、`report_ref` 等上下文参数作为判断背景；这些参数只参与推理，不写入契约输出块（`decision_log_ref` / `opinion_refs` 除外）
 
 ## 五、条件表达式

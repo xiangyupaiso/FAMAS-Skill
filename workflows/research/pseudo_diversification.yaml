@@ -14,11 +14,17 @@ steps:
   - use: portfolio_view
     with: {holdings: "$inputs.holdings", lookback: "$inputs.lookback"}
   - use: relative_compare
-    with: {fund_codes: "$inputs.holdings.codes", dimensions: ["holdings", "style"]}
-  - use: performance_metrics
-    with: {lookback: "$inputs.lookback"}
-  - use: cost_model
-    with: {horizon: 3}
+    with: {fund_codes: "$inputs.holdings", dimensions: ["holdings", "style"]}
+  - loop:
+      over: "$inputs.holdings"
+      use: performance_metrics
+      with: {lookback: "$inputs.lookback"}
+      as: holding_metrics
+  - loop:
+      over: "$inputs.holdings"
+      use: cost_model
+      with: {horizon: 3}
+      as: holding_costs
   - use: devils_advocate
     with: {upstream_blocks: "$steps"}
   - use: synthesis

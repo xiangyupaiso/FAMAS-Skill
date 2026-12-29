@@ -52,12 +52,40 @@ def make_report(
     return "\n".join(p for p in parts if p) + "\n"
 
 
-def render_template_fixture(template_name: str) -> str:
+def render_template_fixture(
+    template_name: str,
+    *,
+    veto_triggered: bool = False,
+    confidence_cap: str = "strong",
+) -> str:
     """Render an actual template from templates/ with realistic compliant fixture values."""
     raw = (ROOT / "templates" / template_name).read_text(encoding="utf-8")
+    suppress = veto_triggered or confidence_cap in {"weak", "invalid"}
 
-    # Strip control tags while preserving inner body lines.
-    rendered = re.sub(r"\{%.*?%\}", "", raw)
+    # Evaluate veto banner conditional blocks.
+    def _eval_veto(match: re.Match[str]) -> str:
+        return match.group(1) if veto_triggered else ""
+
+    rendered = re.sub(
+        r"\{%\s*if\s+synthesis\.veto_checks\.triggered\s*%\}\n?(.*?)\{%\s*endif\s*%\}\n?",
+        _eval_veto,
+        raw,
+        flags=re.S,
+    )
+
+    # Evaluate rating/adaptability suppression conditional blocks.
+    def _eval_suppression(match: re.Match[str]) -> str:
+        return match.group(2) if suppress else match.group(1)
+
+    rendered = re.sub(
+        r"\{%\s*if\s+not\s+synthesis\.veto_checks\.triggered\s+and\s+counter_evidence\.confidence_cap\s+not\s+in\s+\[.*?\]\s*%\}\n?"
+        r"(.*?)\{%\s*else\s*%\}\n?(.*?)\{%\s*endif\s*%\}\n?",
+        _eval_suppression,
+        rendered,
+        flags=re.S,
+    )
+    # Strip remaining control tags while preserving inner body lines.
+    rendered = re.sub(r"\{%.*?%\}", "", rendered)
 
     # Replace provenance(...) calls with realistic provenance strings.
     rendered = re.sub(
@@ -82,8 +110,11 @@ def render_template_fixture(template_name: str) -> str:
         "periodic_report.disclosure_date": "2027-04-22",
         "periodic_report.quoted_excerpts": "§2 基金产品概况（document_title_match 已校验）",
         "periodic_report.not_retrievable_sections": "无（document_title_match 已校验）",
-        "counter_evidence.confidence_cap": "strong",
+        "counter_evidence.confidence_cap": confidence_cap,
+        "synthesis.veto_checks.triggered": "liquidation_line" if veto_triggered else "",
         "synthesis.star_rating": "4",
+        "synthesis.adaptability": "中",
+        "a.fit_level": "中",
         "synthesis.evidence_refs": "来源：Wind Alice · 时点：2027-01-15 · 置信度 L2",
         "fund_profile.benchmark": "沪深300指数收益率×80%+中债综合指数收益率×20%（benchmark_version 生效日 2026-06-01 已核对）",
     }
@@ -309,6 +340,8 @@ class TestCheckReportRules(unittest.TestCase):
             ("本轮结论强度为 weak，适配度：中。", "weak"),
             ("本轮结论强度为 `invalid`，适配度：高。", "invalid"),
             ("本轮结论强度：invalid，星级：2。", "invalid"),
+            ("- 置信度上限：weak\n- 稳健型：适配度 高", "weak"),
+            ("| 置信度上限 | invalid |\n- 星级：★★★★", "invalid"),
         )
         for text, expected_level in cases:
             with self.subTest(text=text):
@@ -319,7 +352,31 @@ class TestCheckReportRules(unittest.TestCase):
         for text in (
             "confidence_cap = weak，按框架不输出星级或适配度分档。",
             "confidence_cap = invalid，按框架仅列出失效原因与观测指标。",
+            "| 置信度上限 | weak |\n- 按框架不输出星级与适配度分档。",
         ):
+            with self.subTest(text=text):
+                errs, warns = self.scan_text(make_report(text))
+                self.assertEqual(errs, [])
+                self.assertEqual(warns, [])
+
+    def test_rule8_veto_banner_with_rating_or_tier_fails(self) -> None:
+        cases = (
+            "- **前提不成立**：以下一票否决项已触发 → liquidation_line\n- 星级：3",
+            "- **前提不成立（一票否决）**：liquidation_line\n- 适配度：中",
+            "- **前提不成立**：manager_penalty\n- 稳健型：适配度 高",
+            "- 一票否决项已触发 → style_drift\n- 星级：★★★★",
+        )
+        for text in cases:
+            with self.subTest(text=text):
+                errs, _ = self.scan_text(make_report(text))
+                self.assertTrue(any("一票否决已触发" in e and "星级" in e for e in errs), errs)
+
+    def test_rule8_veto_banner_without_rating_passes(self) -> None:
+        cases = (
+            "- **前提不成立**：以下一票否决项已触发 → liquidation_line\n- 本轮不输出星级与适配度分档。",
+            "- **前提不成立（一票否决）**：liquidation_line\n- 置信度上限：`invalid`，仅关注失效条件。",
+        )
+        for text in cases:
             with self.subTest(text=text):
                 errs, warns = self.scan_text(make_report(text))
                 self.assertEqual(errs, [])
@@ -346,6 +403,43 @@ class TestTemplatesAndRuns(unittest.TestCase):
                 proc.returncode,
                 0,
                 f"check_report.py --strict failed on rendered templates:\n{proc.stdout}\n{proc.stderr}",
+            )
+
+    def test_suppressed_templates_omit_ratings_and_pass_strict_cli(self) -> None:
+        suppressed_templates = ("rating_card.md", "decision_memo.md", "portfolio_diagnosis.md")
+        scenarios = (
+            ("veto", True, "strong"),
+            ("weak", False, "weak"),
+            ("invalid", False, "invalid"),
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            for tpl_name in suppressed_templates:
+                for label, veto_triggered, confidence_cap in scenarios:
+                    rendered = render_template_fixture(
+                        tpl_name,
+                        veto_triggered=veto_triggered,
+                        confidence_cap=confidence_cap,
+                    )
+                    self.assertIsNone(
+                        check_report.RATING_OR_TIER_RE.search(rendered),
+                        f"{tpl_name} ({label}) should suppress star rating and adaptability tier",
+                    )
+                    (tmp_dir / f"{Path(tpl_name).stem}_{label}.md").write_text(
+                        rendered,
+                        encoding="utf-8",
+                    )
+
+            proc = subprocess.run(
+                [sys.executable, str(ROOT / "tools" / "check_report.py"), "--path", str(tmp_dir), "--strict"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(
+                proc.returncode,
+                0,
+                f"check_report.py --strict failed on suppressed templates:\n{proc.stdout}\n{proc.stderr}",
             )
 
     def test_render_md_has_no_forbidden_words(self) -> None:

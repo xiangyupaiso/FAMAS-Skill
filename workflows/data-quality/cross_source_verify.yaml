@@ -5,6 +5,7 @@ category: data-quality
 intent: ["数据对不上", "两个平台数字不一样", "核对一下", "多源校验", "检查一下数据源"]
 inputs:
   fund_code: {type: string, required: false}
+  fund_codes: {type: list, required: false, default: [], desc: "待对比基金代码列表，用于 relative_compare 核验"}
   fields: {type: list, required: false, default: [], desc: "待校验语义字段；留空且未指定 mode 时默认进入 lightweight 全字段轻量自检"}
   providers: {type: list, required: false, default: [], desc: "指定对比的数据源；留空则用全部已连接源"}
   mode: {type: string, required: false, default: "auto", enum: ["auto", "lightweight", "targeted", "full"], desc: "执行模式：lightweight（首启轻量自检）/ targeted（按 fields 定向核验）/ full（全量 9 能力交叉核验）；auto 时 fields 为空走 lightweight，非空走 targeted"}

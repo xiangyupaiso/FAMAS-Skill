@@ -5,7 +5,7 @@
 > 本模板承载四段式判断框架，由早期架构基线预留接口并在当前 v2.0 判断层实装：四段式结构、决策日志校准与机构语料引用均已生效。
 
 ### 数据说明
-- 全部引用字段的来源、时点、等级见各 `evidence_refs` 标注
+- 全部引用字段的来源、时点、等级见各 `evidence_refs` 标注（{{ provenance(synthesis.evidence_refs) }}）
 - 数据缺口与分歧在文末统一列出
 
 ### 核心风险提示（前置）
@@ -27,18 +27,21 @@
 | 核心假设 | {{ synthesis.hypothesis }} |
 | 支持证据 | {{ synthesis.evidence_refs }} |
 | 反证（最薄弱假设） | {{ synthesis.counter_evidence }} |
+| 置信度上限 | {{ counter_evidence.confidence_cap }} |
 | 失效条件 | {{ synthesis.invalidation_conditions }} |
-{% if counter_evidence %}
-- **置信度上限**：{{ counter_evidence.confidence_cap }}
-{% endif %}
 
 ### 三、一票否决项检查
 {{ synthesis.veto_checks }}
 
+{% if not synthesis.veto_checks.triggered and counter_evidence.confidence_cap not in ["weak", "invalid"] %}
 ### 四、适配度结论（非投资建议）
 - 对 {{ synthesis.suitable_for }} 的适配度：{{ synthesis.adaptability }}
 - 不适合：{{ synthesis.unsuitable_for }}
 - 风险等级 / 持有期：{{ synthesis.risk_level }} / {{ synthesis.horizon_fit }}
+{% else %}
+### 四、结论降级说明（已抑制适配度分档）
+- 置信度上限：`{{ counter_evidence.confidence_cap }}`，当前触发一票否决或置信度不足，按 `judgment/framework.md` 不输出星级与适配度分档，仅关注失效条件与观测指标。
+{% endif %}
 
 ### 五、条件化关注框架
 > 以"若 X 出现则本结论需重估"的形式给出可观测量，不给操作指令。

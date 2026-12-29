@@ -23,30 +23,35 @@
 {% endfor %}
 
 ### 二、穿透后资产配置
-- 股票 / 债券 / 现金：{{ portfolio_view.asset_allocation }}
-- 前三大行业（加权）：{{ portfolio_view.top_sectors_weighted }}
-- 单只基金最大权重：{{ portfolio_view.max_fund_weight }}
-- 穿透后前十大个股合计：{{ portfolio_view.top10_lookthrough_weight }} · HHI {{ portfolio_view.hhi }}
+- 股票 / 债券 / 现金：{{ portfolio_view.asset_allocation }} — {{ provenance(portfolio_view.asset_allocation) }}
+- 前三大行业（加权）：{{ portfolio_view.top_sectors_weighted }} — {{ provenance(portfolio_view.top_sectors_weighted) }}
+- 单只基金最大权重：{{ portfolio_view.max_fund_weight }} — {{ provenance(portfolio_view.max_fund_weight) }}
+- 穿透后前十大个股合计：{{ portfolio_view.top10_lookthrough_weight }} · HHI {{ portfolio_view.hhi }} — {{ provenance(portfolio_view.top10_lookthrough_weight) }}
 
 ### 三、风格与相关性
-- 风格暴露：{{ portfolio_view.style_exposure }}
-- 相关系数矩阵：{{ portfolio_view.correlation_matrix }}
-- 尾部相关：{{ portfolio_view.tail_correlation }}
-- 表面分散实际集中识别：{{ portfolio_view.hidden_concentration }}
+- 风格暴露：{{ portfolio_view.style_exposure }} — {{ provenance(portfolio_view.style_exposure) }}
+- 相关系数矩阵：{{ portfolio_view.correlation_matrix }} — {{ provenance(portfolio_view.correlation_matrix) }}
+- 尾部相关：{{ portfolio_view.tail_correlation }} — {{ provenance(portfolio_view.tail_correlation) }}
+- 表面分散实际集中识别：{{ portfolio_view.hidden_concentration }} — {{ provenance(portfolio_view.hidden_concentration) }}
 
 ### 四、成本视角
-- 组合加权 TCR：{{ cost_model.tcr_3y }} · 费率侵蚀：{{ cost_model.erosion_ratio }}
-- 份额类别 / 场内场外临界点：{{ cost_model.breakeven_horizon }}
+- 组合加权 TCR：{{ cost_model.tcr_3y }} · 费率侵蚀：{{ cost_model.erosion_ratio }} — {{ provenance(cost_model.tcr_3y) }}
+- 份额类别 / 场内场外临界点：{{ cost_model.breakeven_horizon }} — {{ provenance(cost_model.breakeven_horizon) }}
 
 ### 五、适配度与需关注事项（非调仓指令）
+{% if not synthesis.veto_checks.triggered and counter_evidence.confidence_cap not in ["weak", "invalid"] %}
 - 组合对 {{ synthesis.suitable_for }} 的适配度：{{ synthesis.adaptability }}
 - 风险等级：{{ synthesis.risk_level }}
+{% else %}
+- 置信度上限：`{{ counter_evidence.confidence_cap }}`，当前触发一票否决或置信度不足，按 `judgment/framework.md` 不输出星级与适配度分档，仅关注下方观测指标。
+{% endif %}
 - 需持续关注的观测指标：{{ synthesis.invalidation_conditions }}
 
 ### 六、四段式判断
 - 核心假设：{{ synthesis.hypothesis }}
 - 支持证据：{{ synthesis.evidence_refs }}
 - 反证：{{ synthesis.counter_evidence }}
+- 置信度上限：{{ counter_evidence.confidence_cap }}
 - 失效条件：{{ synthesis.invalidation_conditions }}
 
 ### 七、数据缺口、来源分歧与质量标记
