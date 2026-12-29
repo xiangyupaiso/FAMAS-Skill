@@ -1,0 +1,25 @@
+{
+  "name": "famas-skill",
+  "owner": {
+    "name": "xiangyupaiso",
+    "url": "https://github.com/xiangyupaiso/FAMAS-Skill"
+  },
+  "metadata": {
+    "description": "FAMAS Fund Analysis & Monitoring Agent System (v2.0.0) — single-entry Agent Skill for fund analysis, screening, portfolio diagnosis, and compliance-gated reporting.",
+    "version": "2.0.0"
+  },
+  "plugins": [
+    {
+      "name": "famas",
+      "description": "FAMAS 基金分析决策支持系统唯一入口：单一 Core、24 条声明式工作流、反证引擎与合规输出闸。",
+      "version": "2.0.0",
+      "license": "MIT",
+      "source": "./",
+      "repository": "https://github.com/xiangyupaiso/FAMAS-Skill",
+      "strict": false,
+      "skills": [
+        "./"
+      ]
+    }
+  ]
+}

@@ -69,15 +69,25 @@ flowchart LR
 
 ## 快速开始
 
-### 1. 安装（下载即用，不分平台）
+### 1. 安装（一键安装或离线解压，不分平台）
 
-在本仓库页面点 **Code → Download ZIP** 下载，或下载发布包 `FAMAS-Skill-v2.0.zip`，解压得到一个文件夹（GitHub 下载默认是 `FAMAS-Skill-main/`，发布包是 `FAMAS-Skill-v2.0/`）——**这就是完整的 Skill，无需再分平台安装**。
+支持标准 Agent Skills 与插件市场一键安装，也保留手动 ZIP 离线接入：
+
+```bash
+# 方式 A：跨代理一键安装（支持 Claude Code / Codex CLI / Cursor 等 78+ 宿主）
+npx skills add xiangyupaiso/FAMAS-Skill
+
+# 方式 B：Claude Code 插件市场安装
+/plugin marketplace add xiangyupaiso/FAMAS-Skill
+```
+
+**方式 C（手动离线接入）**：在本仓库页面点 **Code → Download ZIP** 下载，或下载发布包 `FAMAS-Skill-v2.0.zip`，解压得到一个文件夹（GitHub 下载默认是 `FAMAS-Skill-main/`，发布包是 `FAMAS-Skill-v2.0/`）——**这就是完整的 Skill，无需再分平台安装**。
 
 **唯一入口**在文件夹根目录：
 
 ```
-<解压目录>/SKILL.md        ← 唯一 Skill 入口（平台无关）
-<解压目录>/core/SKILL.md   ← 唯一执行逻辑源（入口会自动读它）
+<仓库/解压目录>/SKILL.md        ← 唯一 Skill 入口（平台无关，遵循 agentskills.io 规范）
+<仓库/解压目录>/core/SKILL.md   ← 唯一执行逻辑源（入口会自动读它）
 ```
 
 把这个文件夹放到工作区即可。**适用于所有 Agent Harness**：ZCode、WorkBuddy、千问办公、Claude Code、Codex CLI、TRAE 等——只要支持标准 `SKILL.md` 约定，都能识别这唯一入口，不需要为每个平台单独装一份。触发词是 `famas`。
@@ -175,10 +185,11 @@ flowchart LR
 首跑结论强度为 `weak`（目标文档章节未命中 + 跨文档误召回风险 + 基准版本未核对 + 多处口径冲突），**按框架未输出星级与适配度分档**——这是判断层按预期生效，不是链路失败。
 
 ```bash
-pip install -r requirements.txt                      # 安装依赖 PyYAML（或 pip install pyyaml）
-python3 tools/validate.py                            # 11 组结构、文档与绑定同步检查
-python3 tools/validate.py --strict                   # 警告也视为失败
-python3 tools/check_report.py                        # 输出闸：runs/ 下每份报告交付前扫描
+pip install -e .                                     # 安装 PyYAML 依赖并注册命令行入口（亦支持 uv run famas-validate 或 pip install -r requirements.txt）
+famas-validate --strict                              # 11 组结构、清单、文档与绑定同步检查（警告也视为失败）
+famas-check-report --strict                          # 输出闸：runs/ 下每份报告交付前扫描
+# 向后兼容的脚本直跑方式：
+python3 tools/validate.py --strict                   # 等价于 famas-validate --strict
 python3 tools/check_report.py --path <PATH> --strict # 指定文件或目录，并将警告视为失败
 ```
 
@@ -214,7 +225,9 @@ FAMAS-Skill-v2.0/
 ├── runs/                    # 一次性真实数据运行产物，不参与路由
 ├── SETUP.md                 # MCP 登录引导
 ├── mcp.json                 # 配置结构模板，全是 ${...} 占位符
+├── pyproject.toml           # PEP 621 打包配置与 CLI 入口（famas-validate / famas-check-report）
 ├── requirements.txt         # 校验工具依赖（PyYAML）
+├── .claude-plugin/          # 插件市场清单（plugin.json + marketplace.json）
 ├── MIGRATION.md             # v1 → v2.0 完整映射与回退说明
 ├── README.en.md             # English version
 ├── AGENTS.md / .gitignore / LICENSE

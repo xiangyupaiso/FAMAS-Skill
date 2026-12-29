@@ -1,0 +1,16 @@
+{
+  "name": "famas",
+  "version": "2.0.0",
+  "description": "FAMAS 基金分析决策支持系统唯一入口：单一 Core、24 条声明式工作流、反证引擎与合规输出闸。",
+  "license": "MIT",
+  "repository": "https://github.com/xiangyupaiso/FAMAS-Skill",
+  "homepage": "https://github.com/xiangyupaiso/FAMAS-Skill",
+  "keywords": [
+    "famas",
+    "fund-analysis",
+    "agent-skill",
+    "mcp",
+    "compliance"
+  ],
+  "skills": "./"
+}

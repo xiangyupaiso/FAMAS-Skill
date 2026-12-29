@@ -16,11 +16,14 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install dependencies
-        run: python3 -m pip install --upgrade pip pyyaml
+      - name: Install package and dependencies
+        run: python -m pip install --upgrade pip && python -m pip install -e .
 
       - name: Run repository validator (strict)
-        run: python3 tools/validate.py --strict
+        run: famas-validate --strict
 
       - name: Run report output gate (strict)
-        run: python3 tools/check_report.py --strict
+        run: famas-check-report --strict
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
