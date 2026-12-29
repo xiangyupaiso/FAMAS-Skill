@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -160,7 +161,7 @@ class TestBaselineAndCLI:
         assert ctx.errors == []
         assert ctx.warnings == []
         assert len(ctx.workflows) == 24
-        assert ctx.actual_check_groups == 10
+        assert ctx.actual_check_groups == 11
 
     def test_cli_exit_code_0_on_real_repo(self) -> None:
         proc = subprocess.run(
@@ -449,9 +450,14 @@ class TestGroup8Consistency:
     def test_router_missing_required_param_fails(self, repo_copy: Path) -> None:
         router = repo_copy / "core" / "router.md"
         txt = router.read_text(encoding="utf-8")
-        txt = txt.replace("| `core/a_single_fund` | 分析基金、基金评级、这只基金怎么样、深度分析 | `fund_code` | 核心 |",
-                          "| `core/a_single_fund` | 分析基金、基金评级、这只基金怎么样、深度分析 | `lens` | 核心 |")
-        router.write_text(txt, encoding="utf-8")
+        new_txt, count = re.subn(
+            r"(\|\s*`core/a_single_fund`\s*\|[^|]+\|\s*)`fund_code`(\s*\|)",
+            r"\1`lens`\2",
+            txt,
+            count=1,
+        )
+        assert count == 1
+        router.write_text(new_txt, encoding="utf-8")
 
         ctx = validate.validate_repo(repo_copy)
         assert any("core/a_single_fund 遗漏必填参数 fund_code" in e for e in ctx.errors)

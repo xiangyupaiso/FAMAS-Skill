@@ -22,6 +22,6 @@ steps:
     with: {lens: "fund_manager", upstream_blocks: "$steps"}
 render: decision_memo
 notes:
-  - "经理离任命中 capabilities/synthesis.md 的一票否决项，须显式标注'前提不成立'"
+  - "经理离任命中 judgment/veto-rules.yaml 的 manager_departure 一票否决项，须显式标注'前提不成立'"
   - "共管基金须列出全部在任经理，不推定主理人；任职区间以公告为准"
   - "不预测离任概率、不评价继任者能力强弱，只报事实差异与需跟踪的观测指标"
