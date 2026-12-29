@@ -7,6 +7,8 @@ inputs:
   fund_code: {type: string, required: true}
   thesis_ref: {type: string, required: false, desc: "待压测的既有结论或报告引用"}
   question: {type: string, required: false}
+  out_of_scope: {type: string, required: false, desc: "不在本次分析范围内的事项"}
+  market_state: {type: string, required: false, desc: "数据时点与市场状态说明"}
 defaults:
   check_all_five_modes: true
   require_alternative_explanation: true

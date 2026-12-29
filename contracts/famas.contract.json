@@ -41,6 +41,7 @@
       "blocks": {"type": "object", "description": "本次 DAG 产出的能力输出块，键为能力 id"},
       "missing_fields": {"type": "array", "items": {"type": "string"}, "description": "未取到的语义字段，必须在报告中显式列出"},
       "source_conflicts": {"type": "array", "description": "多源分歧，见 policies/source-trust.md"},
+      "alerts": {"type": "array", "description": "监控巡检触发的预警条目列表（元素对应 alert 契约块）"},
       "alert_summary": {"type": "object", "description": "监控巡检的预警计数：high / medium / low"},
       "compliance_checked": {"type": "boolean", "description": "输出前检查清单是否全部通过"},
       "disclaimer": {"type": "string", "description": "固定文案，见 policies/compliance.md"}
@@ -107,13 +108,13 @@
       "note": "五类反证模式逐类检查；synthesis 的 counter_evidence 段必须引用本块"
     },
     "decision_log": {
-      "fields": ["log_id", "workflow_id", "fund_code", "as_of", "hypothesis", "evidence_refs", "counter_evidence_ref", "conclusion", "invalidation_conditions", "lens", "review_due", "outcome_checked", "calibration_notes", "records"],
+      "fields": ["log_id", "workflow_id", "fund_code", "as_of", "hypothesis", "evidence_refs", "counter_evidence_ref", "conclusion", "invalidation_conditions", "lens", "review_due", "outcome_checked", "calibration_notes", "records", "triggered", "deviation", "error_layer"],
       "provenance_required": false,
       "layer": "judgment",
       "note": "会话内记录，用于季度校准；仅在用户授权下本地持久化，不上传、不入库"
     },
     "alert": {
-      "fields": ["alert_id", "fund_code", "alert_type", "priority", "trigger_condition", "observed_value", "baseline_value", "details", "detected_at", "suggested_watch"],
+      "fields": ["alert_id", "fund_code", "fund_name", "alert_type", "priority", "trigger_condition", "observed_value", "baseline_value", "details", "detected_at", "suggested_watch"],
       "provenance_required": true,
       "layer": "fact",
       "note": "由 triggers/rules.yaml 生成，不是能力单元输出"
