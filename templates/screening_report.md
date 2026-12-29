@@ -10,7 +10,7 @@
 - 持仓报告期：{{ relative_compare.report_period }}（季末快照，非实时）
 
 ### 核心风险提示（前置）
-- 筛选结果为**匹配度**排序，不构成配置建议
+- 筛选结果为**匹配度**排序，仅反映条件贴合程度，不构成配置建议
 - 历史业绩、风格标签与持仓数据均存在滞后性
 - {{ synthesis.key_risks }}
 
@@ -56,6 +56,7 @@
 - 核心假设：{{ synthesis.hypothesis }}
 - 支持证据：{{ synthesis.evidence_refs }}
 - 反证：{{ synthesis.counter_evidence }}
+- 一票否决项检查：{{ synthesis.veto_checks }}
 - 失效条件：{{ synthesis.invalidation_conditions }}
 
 ### 六、数据缺口与来源分歧

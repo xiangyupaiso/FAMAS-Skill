@@ -22,6 +22,7 @@
 - 最新规模 / 在任经理：{{ cost_model.current_scale }} / {{ people.managers }}
 - 特殊条款：{{ fund_profile.special_clauses }}
 
+{% if not synthesis.veto_checks.triggered and counter_evidence.confidence_cap not in ["weak", "invalid"] %}
 ### 二、适配度结论（非投资建议）
 {% for a in synthesis.adaptability %}
 - {{ a.investor_type }}：适配度 {{ a.fit_level }}，依据 {{ a.rationale }}
@@ -33,6 +34,10 @@
 - 星级：{{ synthesis.star_rating }}（如工作流启用）
 - 评级依据：{{ synthesis.rating_rationale }}
 - 各维度得分与权重：{{ synthesis.rating_dimensions }}
+{% else %}
+### 二、结论降级说明（已抑制星级与适配度分档）
+- 置信度上限：`{{ counter_evidence.confidence_cap }}`，当前触发一票否决或置信度不足，按 `judgment/framework.md` 不输出星级与适配度分档，仅关注风险提示与失效条件。
+{% endif %}
 
 ### 四、时机矩阵（客观状态，非入场指令）
 {{ synthesis.timing_matrix }}
@@ -41,6 +46,8 @@
 - **核心假设**：{{ synthesis.hypothesis }}
 - **支持证据**：{{ synthesis.evidence_refs }}
 - **反证**：{{ synthesis.counter_evidence }}
+- **置信度上限**：{{ counter_evidence.confidence_cap }}
+- **一票否决项检查**：{{ synthesis.veto_checks }}
 - **失效条件**：{{ synthesis.invalidation_conditions }}
 
 ### 六、关键指标

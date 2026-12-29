@@ -60,6 +60,11 @@ MAX_COMPLIANCE_SECTION_LINES = 25
 DATE_MARKER_RE = re.compile(
     r"\b\d{4}-\d{2}(?:-\d{2})?\b|\b\d{4}(?:Q[1-4]|H[12])\b|\d{4}年|报告期|时点|截止"
 )
+LOW_CONFIDENCE_RE = re.compile(
+    r"(?:confidence_cap|(?:本轮)?结论强度|置信度上限)[*`'\"]*\s*(?:为\s*|[:：=|]\s*)[*`'\"]*(weak|invalid)\b",
+    re.I,
+)
+CONFIDENCE_CAP_RE = LOW_CONFIDENCE_RE
 
 DOC_IDENTITY_MARKERS = (
     "document_title_match", "rejected_cross_document", "not_retrievable",
@@ -68,17 +73,24 @@ DOC_IDENTITY_MARKERS = (
 BENCHMARK_MARKERS = (
     "生效日", "版本核对", "benchmark_version", "基准变更", "未核对", "versioning",
 )
+VETO_BANNER_RE = re.compile(
+    r"前提不成立(?:（一票否决）|\(一票否决\))?(?:\*\*)?\s*[:：]"
+    r"|一票否决项已触发"
+)
+RATING_OR_TIER_RE = re.compile(
+    r"星级\s*[:：]\s*(?:[1-5]|★+)|适配度\s*(?:[:：]\s*|\s+)(?:高|中|低)"
+)
 
 HTML_TAG_RE = re.compile(r"<[^>]+>")
 MD_INLINE_RE = re.compile(r"\*\*|__|`|~~")
 
 CAP_RESTRICTED_RE = re.compile(
-    r"(?:confidence_cap|置信度上限|(?:本轮)?结论强度)\s*(?:[:：=为]\s*)?[\"'「『（(]?(weak|invalid)\b",
+    r"(?:confidence_cap|置信度上限|(?:本轮)?结论强度)\s*(?:[:：=|为]\s*)?[\"'「『（(]?(weak|invalid)\b",
     re.I,
 )
 VETO_TRIGGERED_RE = re.compile(
     r"(?:(?P<neg>无|未触发|未命中|不存在|不触发|非|未出现|未发生)\s*)?"
-    r"(?:前提不成立|(?:一票)?否决项\s*(?:[:：]\s*)?(?:已触发|已命中))"
+    r"(?:前提不成立|(?:一票)?否决项(?:检查)?\s*(?:[:：]\s*)?(?:已触发|已命中))"
 )
 RATING_OUTPUT_RE = re.compile(
     r"星级\s*(?:[:：=为]\s*|\s+)[1-5]"
@@ -173,7 +185,7 @@ def detect_restricted_state(plain: str) -> str | None:
         return f"confidence_cap={cap_match.group(1).lower()}"
     for m in VETO_TRIGGERED_RE.finditer(plain):
         if not m.group("neg"):
-            return "一票否决/前提不成立"
+            return "一票否决已触发（前提不成立）"
     return None
 
 
