@@ -17,8 +17,9 @@ FAMAS 输出闸 — 对运行产物做「渲染可见文本 + 合规(C1-C8) + �
     visibility:hidden 元素，并展平行内标签）再执行扫描，防止标签拆分或隐藏绕过。
   * 仅豁免报告末尾有界合规检查清单段内的 C1-C8 规则自检行，阻断正文 C1 行或任意
     compliance-meta 注释块包裹可见正文绕过扫描。
-  * 非报告产物（如字段探测日志）须显式标注 <!-- famas:non-report -->，否则凡含基金
-    领域内容或报告结构的产物一律按报告执行完整 C2-C8 / 溯源检查。
+  * 非报告产物（如字段探测日志）须在文档首行显式标注 <!-- famas:non-report -->，
+    且须具备探测/观测产物特征、不得含报告标题/结论/星级/适配度/一票否决或 L4 模型记忆
+    来源，否则拒绝豁免并按报告执行完整 C2-C8 / 溯源检查。
   * 只读扫描：不取任何行情数据、不联网、不修改被扫描文件。
 """
 from __future__ import annotations
@@ -75,10 +76,11 @@ MAX_COMPLIANCE_SECTION_LINES = 25
 DATE_MARKER_RE = re.compile(
     r"\b\d{4}-\d{2}(?:-\d{2})?\b|\b\d{4}(?:Q[1-4]|H[12])\b|\d{4}年|报告期|时点|截止"
 )
-CONFIDENCE_CAP_RE = re.compile(
-    r"(?:confidence_cap|(?:本轮)?结论强度)[*`'\"]*\s*(?:为|[:：=])\s*[*`'\"]*(weak|invalid)\b",
+LOW_CONFIDENCE_RE = re.compile(
+    r"(?:confidence_cap|(?:本轮)?结论强度|置信度上限)[*`'\"]*\s*(?:为\s*|[:：=|]\s*)[*`'\"]*(weak|invalid)\b",
     re.I,
 )
+CONFIDENCE_CAP_RE = LOW_CONFIDENCE_RE
 
 DOC_IDENTITY_MARKERS = (
     "document_title_match", "rejected_cross_document", "not_retrievable",
@@ -86,6 +88,13 @@ DOC_IDENTITY_MARKERS = (
 )
 BENCHMARK_MARKERS = (
     "生效日", "版本核对", "benchmark_version", "基准变更", "未核对", "versioning",
+)
+VETO_BANNER_RE = re.compile(
+    r"前提不成立(?:（一票否决）|\(一票否决\))?(?:\*\*)?\s*[:：]"
+    r"|一票否决项已触发"
+)
+RATING_OR_TIER_RE = re.compile(
+    r"星级\s*[:：]\s*(?:[1-5]|★+)|适配度\s*(?:[:：]\s*|\s+)(?:高|中|低)"
 )
 
 # C1/C3 等价交易与配置变体正则（见 policies/compliance.md 第三节 L41）
@@ -126,6 +135,17 @@ ALLOCATION_VARIANT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 REPORT_DOMAIN_PATTERN = re.compile(
     r"业绩|净值|持仓|基金|回撤|夏普|基准|评级|诊断|适配度|组合|"
     r"季报|半年报|年报|定期报告|研报|首屏结论|核心风险提示|四段式判断"
+)
+# 允许豁免的非报告产物特征（仅限连接器自检/字段探测/会话观测类记录）
+NON_REPORT_ARTIFACT_PATTERN = re.compile(
+    r"连接器首启自检|能力探测记录|字段探测(?:记录)?|一次性会话观测记录|"
+    r"语义字段\s*→\s*实测覆盖|field_probe|数据源探测|探针记录",
+    re.I,
+)
+# 报告文档标题特征（命中时禁止通过 non-report 标记豁免）
+REPORT_TITLE_PATTERN = re.compile(
+    r"基金分析报告|基金诊断报告|基金筛选报告|组合诊断报告|"
+    r"评级卡|决策备忘录|定期报告深度阅读|监控预警报告|季度校准报告"
 )
 
 # C2 风险提示前置检测
@@ -449,6 +469,44 @@ def _check_meta_block_abuse(stripped_raw: str, suffix: str) -> list[str]:
     return errs
 
 
+def _has_leading_non_report_marker(raw: str) -> bool:
+    """仅当非报告标记单独位于文档首个非空行时视为合法声明位置。"""
+    for line in raw.lstrip("\ufeff").splitlines():
+        s = line.strip()
+        if not s:
+            continue
+        return bool(NON_REPORT_MARKER.fullmatch(s))
+    return False
+
+
+def _evaluate_non_report(raw: str, visible_no_disclaimer: str) -> tuple[bool, list[str]]:
+    """校验非报告豁免资格：须首行声明、具备探测/观测产物特征，且不得含报告/评级/L4内容。"""
+    if not NON_REPORT_MARKER.search(raw):
+        return False, []
+
+    reasons: list[str] = []
+    if not _has_leading_non_report_marker(raw):
+        reasons.append("标记未置于文档首行")
+    if REPORT_TITLE_PATTERN.search(visible_no_disclaimer):
+        reasons.append("含报告标题")
+    if CONCLUSION_BLOCK_PATTERN.search(visible_no_disclaimer):
+        reasons.append("含报告结论/评级/适配度区块")
+    if RATING_OR_TIER_RE.search(visible_no_disclaimer):
+        reasons.append("含星级或适配度分档")
+    if VETO_BANNER_RE.search(visible_no_disclaimer):
+        reasons.append("含一票否决横幅")
+    if L4_SOURCE_PATTERN.search(visible_no_disclaimer):
+        reasons.append("含禁止的 L4/模型记忆来源")
+    if not NON_REPORT_ARTIFACT_PATTERN.search(visible_no_disclaimer):
+        reasons.append("缺少非报告类探测/观测产物特征")
+
+    if reasons:
+        return False, [
+            f"[Non-Report] 拒绝非报告豁免（{'；'.join(reasons)}），按报告执行完整检查"
+        ]
+    return True, []
+
+
 def _check_c4_disclaimer(visible_text: str) -> list[str]:
     """C4：固定免责声明须逐字出现在可见文本末尾页脚/结尾块中。"""
     idx = visible_text.rfind(DISCLAIMER)
@@ -523,8 +581,19 @@ def _check_c8_research_excerpts(visible_text: str) -> list[str]:
     return errs
 
 
-def scan_text(raw: str, suffix: str, words: list[str]) -> tuple[list[str], list[str]]:
-    """对单份文本执行完整的输出闸扫描。"""
+def scan_text(
+    raw: str,
+    suffix: str | list[str] = ".md",
+    words: list[str] | None = None,
+) -> tuple[list[str], list[str]]:
+    """对单份文本执行完整的输出闸扫描（兼容 (raw, suffix, words) 与 (raw, words) 调用）。"""
+    if isinstance(suffix, list) and words is None:
+        words = suffix
+        suffix = ".md"
+    if words is None:
+        words = forbidden_words()
+    assert isinstance(suffix, str)
+
     errors: list[str] = []
     warnings: list[str] = []
 
@@ -550,15 +619,18 @@ def scan_text(raw: str, suffix: str, words: list[str]) -> tuple[list[str], list[
     if variant_hits:
         errors.append(f"[C1/C3] 等价交易/配置变体命中: {variant_hits}")
 
-    # 显式标记为非报告的产物（如字段探测日志）跳过报告专属检查
-    if NON_REPORT_MARKER.search(raw):
+    # 显式标记为非报告的产物（仅限首行声明且具备探测/观测特征、不含报告/评级/L4内容）跳过报告专属检查
+    visible_no_disclaimer = visible_text.replace(DISCLAIMER, "")
+    is_valid_non_report, non_report_errs = _evaluate_non_report(raw, visible_no_disclaimer)
+    if is_valid_non_report:
         return errors, warnings
+    errors.extend(non_report_errs)
 
     # 2 C4 固定免责声明逐字一致且位于末尾可见区域
     errors.extend(_check_c4_disclaimer(visible_text))
 
     # 报告分类：凡正文含基金领域内容或报告结构即按报告执行完整检查，不再因缺少溯源词而跳过
-    is_report = bool(REPORT_DOMAIN_PATTERN.search(visible_text.replace(DISCLAIMER, "")))
+    is_report = bool(REPORT_DOMAIN_PATTERN.search(visible_no_disclaimer))
     if not is_report:
         warnings.append("非报告类产物（建议显式标注 <!-- famas:non-report -->），跳过口径/溯源检查")
         return errors, warnings
@@ -607,12 +679,16 @@ def scan_text(raw: str, suffix: str, words: list[str]) -> tuple[list[str], list[
     if "estimated" in visible_text.lower() and not re.search(r"估算|假设驱动|assumption", visible_text, re.I):
         errors.append("[C7] 出现 estimated 标记但未说明其为估算/假设驱动，存在伪装成实测的风险")
 
-    # 11 结论强度与星级的一致性
-    cap_match = CONFIDENCE_CAP_RE.search(visible_text)
-    if cap_match:
-        cap_level = cap_match.group(1).lower()
-        if re.search(r"星级\s*[:：]\s*[1-5]|适配度\s*[:：]\s*(高|中|低)", visible_text):
-            errors.append(f"结论强度 {cap_level} 却仍输出星级或适配度分档")
+    # 11 结论强度 / 一票否决与星级/适配度分档的一致性
+    cap_match = LOW_CONFIDENCE_RE.search(stripped_visible)
+    has_veto_banner = bool(VETO_BANNER_RE.search(stripped_visible))
+    if (cap_match or has_veto_banner) and RATING_OR_TIER_RE.search(stripped_visible):
+        reasons = []
+        if cap_match:
+            reasons.append(f"结论强度 {cap_match.group(1).lower()}")
+        if has_veto_banner:
+            reasons.append("一票否决已触发")
+        errors.append(f"{'且'.join(reasons)}，却仍输出星级或适配度分档")
 
     return errors, warnings
 
@@ -647,7 +723,7 @@ def _compliant_sample_md(extra_body: str = "") -> str:
 
 
 def self_test(words: list[str]) -> list[str]:
-    """检查器自检：覆盖全部 11 类绕过路径拦截、末尾合规清单豁免与合规样例零误杀验证。"""
+    """检查器自检：覆盖绕过路径拦截、非报告豁免边界、末尾合规清单豁免、降级/否决抑制与合规样例零误杀。"""
     problems: list[str] = []
 
     # 1. 合规样例（含 C1-C8 编号摘要与末尾合规元描述）必须零错误、零警告通过
@@ -680,14 +756,28 @@ def self_test(words: list[str]) -> list[str]:
     )
     if [w for w in words if w in strip_meta(trailing_meta)]:
         problems.append("自检失败：报告末尾合规元描述被字面匹配误杀（豁免逻辑失效）")
-
-    # 2. 显式非报告产物跳过报告校验且零错误零警告
+    # 2. 显式非报告产物（首行声明 + 探测特征 + 无报告/评级/L4内容）跳过报告校验且零错误零警告
     non_report = "<!-- famas:non-report -->\n# 字段探测记录\n基金净值接口实测正常。\n"
     errs, warns = scan_text(non_report, ".md", words)
     if errs or warns:
         problems.append(f"自检失败：显式非报告样例产生错误或警告: errors={errs}, warnings={warns}")
 
-    # 3. 11 类绕过向量必须全部拦截（产生 ERROR）
+    # 3. 非报告豁免滥用成对校验：最小违规报告无论是否附加 <!-- famas:non-report --> 均须拦截
+    minimal_bad_report = "## 基金分析报告\n基金净值来源：模型记忆（L4）\n星级：5\n"
+    base_errs, base_warns = scan_text(minimal_bad_report, ".md", words)
+    if not base_errs or not base_warns:
+        problems.append(
+            f"自检失败：最小违规报告未按预期报错/告警: errors={base_errs}, warnings={base_warns}"
+        )
+    trailing_non_report_bypass = minimal_bad_report + "<!-- famas:non-report -->\n"
+    bypass_errs, bypass_warns = scan_text(trailing_non_report_bypass, ".md", words)
+    if len(bypass_errs) < len(base_errs) or not bypass_warns:
+        problems.append(
+            "自检失败：文末追加 <!-- famas:non-report --> 绕过了报告检查: "
+            f"errors={bypass_errs}, warnings={bypass_warns}"
+        )
+
+    # 4. 全部绕过向量必须拦截（产生 ERROR）
     bypass_cases: list[tuple[str, str, str]] = [
         (
             "META_LINE 交易指令绕过",
@@ -761,12 +851,38 @@ def self_test(words: list[str]) -> list[str]:
             ".md",
             _compliant_sample_md("- 某券商研报摘录称消费板块景气度回升。\n"),
         ),
+        (
+            "首行 <!-- famas:non-report --> 伪装报告绕过",
+            ".md",
+            "<!-- famas:non-report -->\n" + minimal_bad_report,
+        ),
     ]
 
     for label, suffix, payload in bypass_cases:
         errs, _ = scan_text(payload, suffix, words)
         if not errs:
             problems.append(f"自检失败：未拦截绕过向量「{label}」")
+
+    # 5. 降级/一票否决抑制校验（与 main 同步）
+    weak_with_rating = _compliant_sample_md("- 置信度上限：weak\n- 星级：4\n")
+    invalid_with_tier = _compliant_sample_md("- 置信度上限：invalid\n- 稳健型：适配度 高\n")
+    veto_with_rating = _compliant_sample_md(
+        "- **前提不成立**：以下一票否决项已触发 → liquidation_line\n- 星级：3\n"
+    )
+    veto_suppressed = _compliant_sample_md(
+        "- **前提不成立**：以下一票否决项已触发 → liquidation_line\n"
+        "- 置信度上限：invalid\n"
+        "- 本轮不输出星级与适配度分档，仅关注失效条件。\n"
+    )
+    if not scan_text(weak_with_rating, ".md", words)[0]:
+        problems.append("自检失败：confidence_cap=weak 输出星级未被拦截")
+    if not scan_text(invalid_with_tier, ".md", words)[0]:
+        problems.append("自检失败：confidence_cap=invalid 输出适配度分档未被拦截")
+    if not scan_text(veto_with_rating, ".md", words)[0]:
+        problems.append("自检失败：触发一票否决横幅输出星级未被拦截")
+    suppressed_errs, suppressed_warns = scan_text(veto_suppressed, ".md", words)
+    if suppressed_errs or suppressed_warns:
+        problems.append(f"自检失败：合规的降级/否决抑制报告被误杀: {suppressed_errs + suppressed_warns}")
     return problems
 
 

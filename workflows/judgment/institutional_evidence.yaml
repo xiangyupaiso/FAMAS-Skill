@@ -16,7 +16,7 @@ steps:
   - use: fund_profile
     with: {fund_code: "$inputs.fund_code"}
   - use: periodic_report_reader
-    with: {report_type: "annual"}
+    with: {report_type: "annual", report_period: "$runtime.latest_annual_period"}
   - use: performance_metrics
   - use: macro_context
     with: {as_of: "$inputs.as_of"}
