@@ -962,7 +962,10 @@ rule_anchors = {
     "judgment/veto-rules.yaml": ["cross_document_recall", "benchmark_version_change"],
     "capabilities/periodic_report_reader.md": ["document_title_match", "rejected_cross_document"],
     "capabilities/devils_advocate.md": ["⑥ 来源身份反证"],
-    "capabilities/performance_metrics.md": ["基准版本核对"],
+    "capabilities/performance_metrics.md": ["基准版本核对", "tools/quant_engine.py"],
+    "capabilities/cost_model.md": ["tools/quant_engine.py"],
+    "capabilities/portfolio_view.md": ["tools/quant_engine.py"],
+    "core/SKILL.md": ["tools/quant_engine.py"],
     "contracts/famas.contract.json": ["六类反证模式"],
     "core/capability-registry.yaml": ["六类模式"],
     "judgment/devils-advocate.md": ["六类模式检查清单", "⑥ 来源身份", "六类均无实质发现"],
@@ -980,6 +983,42 @@ for p, needles in rule_anchors.items():
     for n in needles:
         if n not in txt:
             err(f"[一致性] {p} 缺少规则锚点 {n}")
+
+# 量化引擎与新增契约字段兼容性校验
+qe_path = Path("tools/quant_engine.py")
+if not qe_path.exists():
+    err("[一致性] 缺少零依赖量化计算引擎 tools/quant_engine.py")
+else:
+    try:
+        qe_tree = ast.parse(qe_path.read_text(encoding="utf-8"))
+    except SyntaxError as e:
+        err(f"[一致性] tools/quant_engine.py 语法错误: {e}")
+    else:
+        stdlib_names = getattr(sys, "stdlib_module_names", set())
+        if stdlib_names:
+            for node in ast.walk(qe_tree):
+                if isinstance(node, ast.Import):
+                    for alias in node.names:
+                        top = alias.name.split(".")[0]
+                        if top not in stdlib_names:
+                            err(f"[一致性] tools/quant_engine.py 禁止引入第三方依赖: {top}")
+                elif isinstance(node, ast.ImportFrom) and node.module:
+                    top = node.module.split(".")[0]
+                    if top not in stdlib_names:
+                        err(f"[一致性] tools/quant_engine.py 禁止引入第三方依赖: {top}")
+
+perf_fields = set((blocks.get("performance_metrics") or {}).get("fields", []))
+required_quant_fields = {
+    "sortino_ratio",
+    "information_ratio",
+    "beta",
+    "sip_xirr",
+    "sip_total_invested",
+    "sip_ending_value",
+}
+missing_quant_fields = sorted(required_quant_fields - perf_fields)
+if missing_quant_fields:
+    err(f"[一致性] contracts/famas.contract.json#blocks.performance_metrics 缺少量化引擎字段: {missing_quant_fields}")
 
 stale_five_mode_patterns = [
     ("check_all_five_modes", re.compile(r"check_all_five_modes")),

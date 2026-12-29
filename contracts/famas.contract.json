@@ -66,7 +66,7 @@
       "layer": "fact"
     },
     "performance_metrics": {
-      "fields": ["window", "annual_return_1y", "annual_return_3y", "annual_return_5y", "benchmark_used", "alpha", "alpha_alt_benchmark", "max_drawdown", "drawdown_recovery_days", "sharpe_ratio", "calmar_ratio", "volatility", "downside_risk", "rolling_stability", "monthly_win_rate", "style_tilt", "style_drift_distance", "style_method", "top_sectors", "sector_hhi", "sector_deviation", "top10_ratio", "turnover_trend", "report_period"],
+      "fields": ["window", "annual_return_1y", "annual_return_3y", "annual_return_5y", "annual_return_inception", "benchmark_used", "alpha", "alpha_alt_benchmark", "max_drawdown", "drawdown_recovery_days", "sharpe_ratio", "calmar_ratio", "volatility", "downside_risk", "sortino_ratio", "information_ratio", "beta", "rolling_stability", "monthly_win_rate", "style_tilt", "style_drift_distance", "style_method", "top_sectors", "sector_hhi", "sector_deviation", "top10_ratio", "top10_retention_rate", "turnover_trend", "report_period", "sip_xirr", "sip_total_invested", "sip_ending_value", "sip_total_profit", "sip_simple_return", "sip_target_return_backtest"],
       "provenance_required": true,
       "layer": "fact"
     },
