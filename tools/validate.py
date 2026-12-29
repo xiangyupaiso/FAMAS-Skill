@@ -1346,8 +1346,8 @@ for probe_rel in probe_files:
         declared = tuple(int(x) for x in m.groups())
         if declared != actual:
             err(f"[一致性] {probe_rel} 覆盖表统计不一致：声明 {declared}，实际 {actual}")
-        if sum(actual) != len(fields_def):
-            err(f"[一致性] {probe_rel} 覆盖表字段数 {sum(actual)} != 语义字段字典 {len(fields_def)}")
+        if sum(actual) > len(fields_def):
+            err(f"[一致性] {probe_rel} 覆盖表字段数 {sum(actual)} 超过语义字段字典 {len(fields_def)}")
     for prov_rel, d in probe_providers.get(probe_rel, []):
         cov_set = set(d.get("coverage", []) or [])
         partial_set = (

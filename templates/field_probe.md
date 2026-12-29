@@ -14,11 +14,11 @@
 | 整体可信度（`trust`） | `<L1 / L2 / L3>` |
 | 混合可信度判定（`trust_by_source_type`） | `<若同时返回一手披露原文与结构化接口，须声明 disclosure_original: L1 与 structured_api: L2，避免 trust_min: L1 字段被误过滤；若仅提供单一来源类型，注明原因>` |
 
-## 二、38 个语义字段 → 实测覆盖
+## 二、48 个语义字段 → 实测覆盖
 
 图例：`OK` 取到可用值 · `PARTIAL` 取到但空值/口径存疑/仅片段 · `MISS` 本轮未取到 · `N/A` 不适用或走豁免
 
-> 使用说明：归档至 `runs/<YYYY-MM-DD>/field_probe_<provider>.md` 时，将下表每行的 `<OK / PARTIAL / MISS / N/A>` 替换为实际单一状态词（`OK`、`PARTIAL`、`MISS` 或 `N/A`），并同步更新表尾 `**统计**` 行，运行 `python tools/validate.py --strict` 自动核对 38 项总数与分项计数。
+> 使用说明：归档至 `runs/<YYYY-MM-DD>/field_probe_<provider>.md` 时，将下表每行的 `<OK / PARTIAL / MISS / N/A>` 替换为实际单一状态词（`OK`、`PARTIAL`、`MISS` 或 `N/A`），并同步更新表尾 `**统计**` 行，运行 `python tools/validate.py --strict` 自动核对 48 项总数与分项计数。
 
 | 语义字段 | 状态 | 实测说明（含时点、口径与权限边界） |
 |---|---|---|
@@ -60,8 +60,18 @@
 | `report_fee_detail` | `<OK / PARTIAL / MISS / N/A>` | `<报告内计提费用明细（与 fee_schedule 交叉核验）>` |
 | `prospectus_terms` | `<OK / PARTIAL / MISS / N/A>` | `<招募说明书/基金合同投资范围与组合限制原文>` |
 | `narrative_history` | `<OK / PARTIAL / MISS / N/A>` | `<跨期管理人表述序列（用于叙事漂移检验）>` |
+| `etf_iopv_premium` | `<OK / PARTIAL / MISS / N/A>` | `<场内 ETF 盘中/收盘 IOPV 折溢价率与历史分位>` |
+| `tracking_error_metrics` | `<OK / PARTIAL / MISS / N/A>` | `<ETF / 指数基金年化跟踪误差与日均跟踪偏离度>` |
+| `intraday_liquidity` | `<OK / PARTIAL / MISS / N/A>` | `<场内 ETF 日均成交额、换手率与买卖价差>` |
+| `bond_duration_convexity` | `<OK / PARTIAL / MISS / N/A>` | `<债基修正久期、麦考利久期与凸性（区分披露与估算）>` |
+| `credit_rating_distribution` | `<OK / PARTIAL / MISS / N/A>` | `<持仓债券信用评级分布与利率债/信用债占比>` |
+| `bond_leverage_repo` | `<OK / PARTIAL / MISS / N/A>` | `<债基总资产/净资产杠杆率与正回购占比>` |
+| `bond_static_ytm_cb` | `<OK / PARTIAL / MISS / N/A>` | `<组合静态 YTM、可转债占比与加权转股溢价率>` |
+| `mmf_yield_metrics` | `<OK / PARTIAL / MISS / N/A>` | `<货币基金七日年化收益率与每万份已实现收益>` |
+| `mmf_shadow_deviation` | `<OK / PARTIAL / MISS / N/A>` | `<货币基金影子定价偏离度与组合平均剩余期限>` |
+| `sip_schedule_input` | `N/A` | `用户输入定投计划参数，非外部取数` |
 
-**统计**：OK `<n>` · PARTIAL `<n>` · MISS `<n>` · N/A `<n>`（共 38）。
+**统计**：OK `<n>` · PARTIAL `<n>` · MISS `<n>` · N/A `<n>`（共 48）。
 
 ## 三、跨源交叉校验与分歧样例（`source_conflicts`）
 

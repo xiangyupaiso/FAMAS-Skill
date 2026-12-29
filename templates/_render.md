@@ -40,7 +40,8 @@
 | 模板 | 用途 | 主要消费方 |
 |---|---|---|
 | `rating_card.md` | 综合评级卡 | `core/a_single_fund` |
-| `screening_report.md` | 筛选 / 对比报告 | `core/b_screen`、`research/share_class_breakeven`、`research/sponsor_concentration` |
+| `asset_class_report.md` | 资产类别专项分析 / 定投回测报告 | `asset-classes/etf_deep_dive`、`asset-classes/bond_analysis`、`asset-classes/money_market_check`、`research/sip_backtest` |
+| `screening_report.md` | 筛选 / 对比报告 | `core/b_screen`、`core/e_compare`、`research/share_class_breakeven`、`research/sponsor_concentration` |
 | `portfolio_diagnosis.md` | 组合诊断报告 | `core/c_portfolio`、`lifecycle/periodic_review`、`research/pseudo_diversification` |
 | `alert_report.md` | 监控预警报告 | `core/d_monitor` |
 | `decision_memo.md` | 四段式决策备忘（四段式框架） | `data-quality/cross_source_verify`、`data-quality/provenance_audit`、`events/alert_reassessment`、`events/corporate_action_impact`、`events/manager_change_impact`、`events/quarterly_holdings_review`、`judgment/institutional_evidence`、`judgment/thesis_challenge`、`lifecycle/fund_replacement`、`lifecycle/goal_backsolve`、`lifecycle/suitability_check`、`research/manager_narrative_drift`、`research/skill_vs_luck` |

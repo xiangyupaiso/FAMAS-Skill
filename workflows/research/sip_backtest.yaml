@@ -1,0 +1,26 @@
+id: research/sip_backtest
+version: "2.0.0"
+name: "定投 XIRR 历史回测与情景测算"
+category: research
+intent: ["定投回测", "定投测算", "每月定投", "定投 XIRR", "定投收益率", "定投最大浮亏"]
+inputs:
+  fund_code: {type: string, required: true, desc: "6 位基金代码"}
+  sip_schedule: {type: object, required: true, desc: "定投计划：每期金额、频率（周/双周/月）、起止区间与扣款日"}
+  lens: {type: string, required: false, default: "retail"}
+defaults:
+  default_frequency: "monthly"
+  include_fees: true
+  dividend_reinvest: true
+steps:
+  - use: fund_profile
+    with: {fund_code: "$inputs.fund_code"}
+  - use: sip_backtest
+    with: {fund_code: "$inputs.fund_code", sip_schedule: "$inputs.sip_schedule"}
+  - use: devils_advocate
+    with: {upstream_blocks: "$steps"}
+  - use: synthesis
+    with: {lens: "$inputs.lens", upstream_blocks: "$steps"}
+render: asset_class_report
+notes:
+  - "独立定投定量回测工作流，补齐 lifecycle/suitability_check 仅定性评估资金属性的空白"
+  - "输出 XIRR、最大浮亏、最长水下天数与一次性投入对照；历史回测不预示未来表现"

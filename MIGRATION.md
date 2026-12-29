@@ -48,7 +48,7 @@ Codex / TRAE 无需命令，直接自然语言；`core/router.md` 统一判定�
 
 事实层能力统一受「只输出事实、不得夹带观点 / 主观判断 / 预测」约束——这正是 v1 里 8 个 Agent 的实际定位，v2.0 不再给它们配人设。
 
-## 4. 四条工作流 → 24 条
+## 4. 四条工作流 → 29 条
 
 | v1 | v2.0 |
 |---|---|
@@ -57,7 +57,7 @@ Codex / TRAE 无需命令，直接自然语言；`core/router.md` 统一判定�
 | Workflow C 组合持仓诊断 | `workflows/core/c_portfolio.yaml` |
 | Workflow D 持续监控预警 | `workflows/core/d_monitor.yaml`（+ 高优先级告警自动 include 重评估） |
 
-其余新增工作流见 `README.md` 的「24 条工作流」表（架构基线阶段扩展至 18 条，判断层阶段再增 6 条至 24 条）。全部为声明式 YAML，可 `include`、可覆盖参数、可被 Core 临时裁剪。
+其余新增工作流见 `README.md` 的「29 条工作流」表（架构基线阶段扩展至 18 条，判断层阶段增 6 条至 24 条，资产类别扩展包再增 5 条至 29 条）。全部为声明式 YAML，可 `include`、可覆盖参数、可被 Core 临时裁剪。
 
 ## 5. 行为差异（重要）
 
@@ -96,11 +96,11 @@ Codex / TRAE 无需命令，直接自然语言；`core/router.md` 统一判定�
 
 | 项目 | v2.0 架构基线 | v2.0 判断层实装 |
 |---|---|---|
-| 工作流 | 18 条 / 5 类 | **24 条 / 6 类**（新增 `judgment` 分类） |
-| 能力 | 8 事实层 + 1 综合层 | **9 事实层 + 1 判断层 + 1 综合层** |
-| 语义字段 | 28 | **38**（新增 10 个定期报告类字段） |
-| 契约块 | 10 | **13**（+ `periodic_report` / `counter_evidence` / `decision_log`） |
-| 模板 | 5 | **7**（+ `periodic_report_memo` / `calibration_report`） |
+| 工作流 | 18 条 / 5 类 | **29 条 / 7 类**（新增 `judgment` 与 `asset-classes` 分类） |
+| 能力 | 8 事实层 + 1 综合层 | **13 事实层 + 1 判断层 + 1 综合层** |
+| 语义字段 | 28 | **48**（新增 10 个定期报告类字段 + 10 个资产类别/定投字段） |
+| 契约块 | 10 | **17**（+ `periodic_report` / `counter_evidence` / `decision_log` / `etf_mechanics` / `fixed_income_risk` / `money_market_profile` / `sip_backtest`） |
+| 模板 | 5 | **9**（+ `periodic_report_memo` / `calibration_report` / `field_probe` / `asset_class_report`） |
 | 判断层 | `synthesis` 里预留接口 | `judgment/` 模块 8 个文件全部实装 |
 | 定期报告 | 只是 `holdings` 的来源标签 | `periodic_report_reader` 按报告类型读全文、原文摘录、三类对照 |
 
@@ -123,7 +123,7 @@ Codex / TRAE 无需命令，直接自然语言；`core/router.md` 统一判定�
 ### 升级步骤
 
 1. 覆盖 `core/`、`capabilities/`、`contracts/`、`templates/`、`data/semantic-fields.yaml`、`policies/`（未改动）
-2. 新增 `judgment/` 与 `workflows/judgment/`，新增 6 条工作流文件
+2. 新增 `judgment/`、`workflows/judgment/` 与 `workflows/asset-classes/`，新增 11 条工作流文件
 3. 更新 `README.md`、`AGENTS.md` 触发词
 4. 已有的 18 条工作流 YAML **无需改动**即可继续运行；判断层能力按需加入 DAG
 5. 数据源配置、MCP 登录、`mcp.json` 全部不变
@@ -211,7 +211,7 @@ Codex / TRAE 无需命令，直接自然语言；`core/router.md` 统一判定�
 | `tools/validate.py`（现为 **11 组**） | 新增：工作流版本与 Core 一致、provider `coverage`/`known_gaps` 不冲突、`trust_by_source_type` 等级合法、规则锚点齐备、输出闸语法、`field_probe.md` 覆盖表统计自洽且总数等于语义字段数、单一入口校验、文档漂移校验及路由与绑定校验 |
 | `tools/check_report.py`（新增） | 输出闸：禁止词（**合规元描述豁免**，修复自误伤根因）、固定免责声明逐字、溯源等级与时点、数据缺口与分歧、文档身份校验标记、基准版本核对、`estimated` 标注、`weak` 下不得出星级；内置自检 + `--strict` |
 
-顺带把 **24 条工作流版本统一为 2.0.0**（此前 17 条早期工作流未与 `core/SKILL.md` 的 `2.0.0` 对齐）。
+顺带把 **29 条工作流版本统一为 2.0.0**（含新增资产类别、定投回测与独立对比工作流）。
 
 **兼容性**：仍为只增不改——新增契约字段 1 个（`not_retrievable_sections`）、否决项 2 个、能力规则若干、provider 1 个、检查器 1 个；既有工作流 DAG、能力 ID、模板占位符、合规条款与固定免责声明均未改动。`core/SKILL.md` 保持 2.0.0，r1/r2 视为兼容性修订。
 

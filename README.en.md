@@ -6,11 +6,11 @@
 
 ![release](https://img.shields.io/badge/release-v2.0-1c3d5e.svg)
 ![license](https://img.shields.io/badge/license-MIT-green.svg)
-![workflows](https://img.shields.io/badge/workflows-24-2f6da8.svg)
+![workflows](https://img.shields.io/badge/workflows-29-2f6da8.svg)
 ![MCP](https://img.shields.io/badge/MCP-ready-blue.svg)
 [![validation](https://github.com/xiangyupaiso/FAMAS-Skill/actions/workflows/validate.yml/badge.svg)](https://github.com/xiangyupaiso/FAMAS-Skill/actions/workflows/validate.yml)
 
-**One core · 24 composable workflows · Sign in to your data source once, then let it run**
+**One core · 29 composable workflows · Sign in to your data source once, then let it run**
 
 **[简体中文](README.md)** · [English](README.en.md)
 
@@ -33,9 +33,9 @@ v2.0 collapses that into **one source of truth**:
 | | v1 | v2.0 |
 |---|---|---|
 | Entry points | 9 skills + 10 agent personas | **1 Skill entry point** (repo-root `SKILL.md`, platform-agnostic) |
-| Workflows | 4, copied into 5 places | **24 declarative YAMLs** with `include`, overrides and ad-hoc composition |
+| Workflows | 4, copied into 5 places | **29 declarative YAMLs** with `include`, overrides and ad-hoc composition |
 | Field contract | Fees, rating cards and compliance defined separately | **One** `contracts/famas.contract.json` |
-| Data | Model memory and manual input | **MCP data layer**: 38 semantic fields → runtime `tools/list` discovery |
+| Data | Model memory and manual input | **MCP data layer**: 48 semantic fields → runtime `tools/list` discovery |
 | Compliance | Scattered across 4 docs (one section was deleted during a README redesign) | Defined once in `policies/compliance.md`, **enforced before output** |
 | Conclusions | Star ratings, directly | Counter-evidence engine + four-part judgement + veto rules + confidence cap |
 
@@ -63,7 +63,7 @@ flowchart LR
     style M fill:#2f6da8,color:#fff
 ```
 
-**Layering rule**: the fact layer emits facts only (nine persona-free capabilities, including periodic-report reading), the judgement layer emits counter-evidence only, and the synthesis layer is the **only** place allowed to hold a view. Monitoring is no longer an agent — it is a threshold rule set in `triggers/rules.yaml` plus the host scheduler.
+**Layering rule**: the fact layer emits facts only (13 persona-free capabilities, including periodic-report reading and asset-class modules for ETF/bond/MMF/SIP), the judgement layer emits counter-evidence only, and the synthesis layer is the **only** place allowed to hold a view. Monitoring is no longer an agent — it is a threshold rule set in `triggers/rules.yaml` plus the host scheduler.
 
 ---
 
@@ -113,7 +113,7 @@ Full intent map: [core/router.md](core/router.md).
 | **Single entry + single logic source** | Root `SKILL.md` only handles access (platform-agnostic); `core/SKILL.md` defines all flow | [SKILL.md](SKILL.md) · [core/SKILL.md](core/SKILL.md) |
 | **Declarative workflows** | Sequential / parallel / conditional / `include` / degradation / ad-hoc assembly, no new files | [workflows/\_schema.md](workflows/_schema.md) · [core/orchestrator.md](core/orchestrator.md) |
 | **Single contract** | One JSON defines the fields; templates only render, compliance is defined once | [contracts/famas.contract.json](contracts/famas.contract.json) |
-| **Semantic field layer** | Core knows neither vendors nor tool names; 38 semantic fields → runtime discovery | [data/gateway.md](data/gateway.md) · [data/semantic-fields.yaml](data/semantic-fields.yaml) |
+| **Semantic field layer** | Core knows neither vendors nor tool names; 48 semantic fields → runtime discovery | [data/gateway.md](data/gateway.md) · [data/semantic-fields.yaml](data/semantic-fields.yaml) |
 | **Trust grading** | L1 primary disclosure > L2 licensed vendor > L3 secondary > L4 forbidden; conflicts are listed, never silently resolved | [policies/source-trust.md](policies/source-trust.md) |
 | **Compliance gate** | Forbidden-term scan, risk notice up front, fixed disclaimer, per-field provenance | [policies/compliance.md](policies/compliance.md) |
 | **Judgement layer** | Six counter-evidence modes → veto → four-part conclusion → confidence cap | [judgment/README.md](judgment/README.md) |
@@ -134,14 +134,15 @@ The mapping **lives only in the session** and is never written back to the repo.
 
 ---
 
-## 24 workflows
+## 29 workflows
 
 | Category | Count | Representative scenarios |
 |---|---:|---|
-| `core` | 4 | Single-fund deep dive, universe screening, portfolio diagnosis, monitoring |
+| `core` | 5 | Single-fund deep dive, universe screening, portfolio diagnosis, monitoring, **standalone multi-fund comparison** |
+| `asset-classes` | 3 | **ETF deep dive**, **bond / fixed-income+ risk analysis**, **money market fund check** |
 | `lifecycle` | 4 | Suitability check, **fund replacement**, goal back-solving, periodic review |
 | `events` | 5 | Quarterly holdings shift, **periodic report deep read**, alert → re-assessment loop, corporate action impact, manager change impact |
-| `research` | 6 | A/C share-class & ETF feeder cost breakeven, pseudo-diversification look-through, skill vs luck, sponsor concentration, **manager narrative drift**, **prospectus clause consistency** |
+| `research` | 7 | A/C share-class & ETF feeder cost breakeven, pseudo-diversification look-through, skill vs luck, sponsor concentration, **manager narrative drift**, **prospectus clause consistency**, **SIP XIRR backtest** |
 | `data-quality` | 2 | Cross-source verification, conclusion provenance audit |
 | `judgment` | 3 | Thesis stress test, quarterly calibration, institutional evidence check |
 
@@ -182,7 +183,7 @@ python3 tools/check_report.py                        # output gate for every rep
 python3 tools/check_report.py --path <PATH> --strict # scan a specific file/dir and treat warnings as failures
 ```
 
-Both checkers pass in normal and strict mode with **0 errors, 0 warnings** (24 workflows / 11 capabilities / 38 semantic fields / 13 contract blocks / 8 templates / 11 providers / 28 forbidden terms). Negative tests inject defects and reliably fail with exit code 1.
+Both checkers pass in normal and strict mode with **0 errors, 0 warnings** (29 workflows / 15 capabilities / 48 semantic fields / 17 contract blocks / 9 templates / 11 providers / 28 forbidden terms). Negative tests inject defects and reliably fail with exit code 1.
 
 **Still bounded by external conditions**: full text of the target fund's §4.4 section, a second authorised data source (true cross-source verification), full research reports and assumption tables, and on-disk decision logs (opt-in). None of these are filled with estimates — they degrade explicitly into `missing_fields`.
 
@@ -194,11 +195,11 @@ Both checkers pass in normal and strict mode with **0 errors, 0 warnings** (24 w
 FAMAS-Skill-v2.0/
 ├── SKILL.md                 # Single Skill entry point (platform-agnostic, all Agent Harnesses)
 ├── core/                    # Single source: SKILL / router / orchestrator / registry
-├── capabilities/            # 9 fact + 1 judgement + 1 synthesis (no personas)
+├── capabilities/            # 13 fact + 1 judgement + 1 synthesis (no personas)
 ├── judgment/                # Framework / counter-evidence / decision log / calibration / lenses / vetoes
-├── workflows/               # 24 declarative YAMLs in 6 categories
+├── workflows/               # 29 declarative YAMLs in 7 categories (including asset-classes)
 ├── contracts/               # Single field contract
-├── templates/               # 8 render-only templates
+├── templates/               # 9 render-only templates
 ├── policies/                # Compliance, trust grading, forbidden-term source of truth
 ├── triggers/                # Monitoring thresholds (not an agent)
 ├── data/                    # Gateway + semantic field dictionary + providers/ (11)

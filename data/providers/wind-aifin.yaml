@@ -19,6 +19,8 @@ capability_hints:
   - bond_market
   - fx_market
   - research_data
+  - etf_data
+  - mmf_data
 
 coverage:
   - fund_basic
@@ -30,6 +32,15 @@ coverage:
   - macro_fx
   - research_reports
   - assumption_tables
+  - etf_iopv_premium
+  - tracking_error_metrics
+  - intraday_liquidity
+  - bond_duration_convexity
+  - credit_rating_distribution
+  - bond_leverage_repo
+  - bond_static_ytm_cb
+  - mmf_yield_metrics
+  - mmf_shadow_deviation
 
 tool_names: "runtime-discovered via tools/list"
 endpoint: "见厂商官方接入文档，本文件不内置端点"

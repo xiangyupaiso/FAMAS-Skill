@@ -25,9 +25,9 @@
 
 ## 二、一票否决优先于加权评分
 
-真实投委会不是把维度打分求平均。一票否决规则与默认阈值以 `judgment/veto-rules.yaml` 为**唯一定义源**（共 9 项：`liquidation_line`、`capacity_breach`、`manager_departure`、`style_drift`、`missing_critical_fields`、`unresolved_source_conflict`、`cross_document_recall`、`benchmark_version_change`、`report_clause_breach`）；阈值仅允许由工作流 `defaults` 覆盖，不得在能力单元或模板中硬编码。
+真实投委会不是把维度打分求平均。一票否决规则与默认阈值以 `judgment/veto-rules.yaml` 为**唯一定义源**（共 13 项：`liquidation_line`、`capacity_breach`、`manager_departure`、`style_drift`、`missing_critical_fields`、`unresolved_source_conflict`、`cross_document_recall`、`benchmark_version_change`、`report_clause_breach`、`etf_high_premium`、`bond_credit_migration`、`bond_leverage_breach`、`mmf_shadow_deviation_breach`）；阈值仅允许由工作流 `defaults` 覆盖，不得在能力单元或模板中硬编码。
 
-在进入任何加权评分之前，必须逐项核对 `judgment/veto-rules.yaml` 的全部 9 项规则：任一项命中时，综合结论必须按对应 `action` 显式降级或标注"前提不成立"（跨文档误召回直接判 `invalid`），不得被其他维度高分抵消。
+在进入任何加权评分之前，必须逐项核对 `judgment/veto-rules.yaml` 的全部 13 项规则：任一项命中时，综合结论必须按对应 `action` 显式降级或标注"前提不成立"（跨文档误召回直接判 `invalid`），不得被其他维度高分抵消。
 
 **评分允许存在，但必须在全部否决项检查通过之后**，且说明权重与口径。结论强度不得超过 `counter_evidence.confidence_cap`；`weak` / `invalid` 时禁止输出星级与适配度分档。
 

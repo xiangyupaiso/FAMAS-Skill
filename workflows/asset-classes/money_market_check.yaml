@@ -1,0 +1,26 @@
+id: asset-classes/money_market_check
+version: "2.0.0"
+name: "货币基金现金管理体检"
+category: asset-classes
+intent: ["货币基金", "货基体检", "七日年化", "万份收益", "影子定价偏离度", "现金管理"]
+inputs:
+  fund_code: {type: string, required: true, desc: "6 位货币市场基金代码"}
+  lens: {type: string, required: false, default: "retail"}
+defaults:
+  shadow_deviation_warning_pct: 0.25
+  shadow_deviation_veto_pct: 0.50
+  max_avg_remaining_days: 120
+steps:
+  - use: fund_profile
+    with: {fund_code: "$inputs.fund_code"}
+  - use: money_market_profile
+    with: {fund_code: "$inputs.fund_code"}
+  - use: devils_advocate
+    with: {upstream_blocks: "$steps"}
+  - use: synthesis
+    with: {lens: "$inputs.lens", upstream_blocks: "$steps"}
+render: asset_class_report
+notes:
+  - "资产类别扩展包：面向货币市场基金，核查七日年化、万份收益稳定性、影子定价偏离度与组合平均剩余期限"
+  - "影子定价偏离度逼近监管阈值时触发 judgment/veto-rules.yaml#mmf_shadow_deviation_breach"
+  - "与主动权益核心链路 core/a_single_fund 隔离，仅在命中货基意图或 fund_classification 分流时加载"

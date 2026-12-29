@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 CATEGORY_ORDER = [
     "core",
+    "asset-classes",
     "lifecycle",
     "events",
     "research",
@@ -32,6 +33,7 @@ CATEGORY_ORDER = [
 
 CATEGORY_LABELS = {
     "core": "核心",
+    "asset-classes": "资产类别",
     "lifecycle": "生命周期",
     "events": "事件",
     "research": "深度研究",

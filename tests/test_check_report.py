@@ -17,6 +17,7 @@ DISCLAIMER = check_report.DISCLAIMER
 
 TEMPLATE_NAMES = (
     "alert_report.md",
+    "asset_class_report.md",
     "calibration_report.md",
     "decision_memo.md",
     "periodic_report_memo.md",
