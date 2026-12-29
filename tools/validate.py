@@ -128,6 +128,19 @@ for c in caps:
         referenced_fields.add(f)
         if f not in fields_def:
             err(f"[引用] 能力 {c['id']} 引用了未定义语义字段 {f}")
+    raw_aux = c.get("auxiliary_l2_fields")
+    if raw_aux is not None:
+        if not isinstance(raw_aux, list):
+            err(f"[引用] 能力 {c['id']} 的 auxiliary_l2_fields 必须为列表")
+        else:
+            cap_fields = set(req) | set(opt_req)
+            for af in raw_aux:
+                if af not in fields_def:
+                    err(f"[引用] 能力 {c['id']} 的 auxiliary_l2_fields 引用了未定义语义字段 {af}")
+                elif af not in cap_fields:
+                    err(f"[引用] 能力 {c['id']} 的 auxiliary_l2_fields 含未在 requires/optional_requires 声明的字段 {af}")
+                elif (fields_def.get(af) or {}).get("trust_min") != "L2":
+                    err(f"[引用] 能力 {c['id']} 的 auxiliary_l2_fields 字段 {af} 必须为 trust_min: L2（禁止用于降级 L1 字段）")
     for o in c.get("outputs", []):
         produced.add(o)
         if o not in blocks:
@@ -715,6 +728,21 @@ def effective_trust(provider: dict, source_type: str | None) -> str | None:
     return provider.get("trust")
 
 
+def effective_field_trust_min(
+    field: str,
+    meta: dict,
+    cap_trust: str | None = None,
+    auxiliary_l2_fields: set[str] | None = None,
+) -> str:
+    field_trust = meta.get("trust_min")
+    if auxiliary_l2_fields and field in auxiliary_l2_fields:
+        return str(field_trust or cap_trust or "")
+    candidates = [t for t in (field_trust, cap_trust) if t]
+    if not candidates:
+        return ""
+    return min(candidates, key=lambda t: TRUST_RANK.get(str(t), 99))
+
+
 for f in sorted(needed):
     meta = fields_def.get(f) or {}
     if not isinstance(meta, dict):
@@ -729,6 +757,49 @@ for f in sorted(needed):
         ]
         if not l1_providers:
             err(f"[覆盖] L1 语义字段 {f} (source_type={st}) 没有任何 provider 提供 L1 可信路径")
+
+for c in caps:
+    cid = c.get("id", "<unknown>")
+    cap_trust = c.get("trust_min")
+    aux_set = set(c.get("auxiliary_l2_fields") or []) if isinstance(c.get("auxiliary_l2_fields"), list) else set()
+    for kind, field_list in (
+        ("requires", c.get("requires", []) or []),
+        ("optional_requires", c.get("optional_requires", []) or []),
+    ):
+        for f in field_list:
+            meta = fields_def.get(f)
+            if not isinstance(meta, dict):
+                continue
+            st = meta.get("source_type")
+            if st not in EXTERNAL_SOURCE_TYPES:
+                continue
+            eff_min = effective_field_trust_min(
+                f, meta, cap_trust=cap_trust, auxiliary_l2_fields=aux_set
+            )
+            min_rank = TRUST_RANK.get(eff_min, 99)
+            covering = [
+                (pid, effective_trust(d, st))
+                for pid, d in providers_by_id.items()
+                if f in (d.get("coverage") or [])
+            ]
+            qualified = [
+                pid for pid, pt in covering
+                if TRUST_RANK.get(str(pt), 99) <= min_rank
+            ]
+            if not qualified:
+                if covering:
+                    best_trust = min(
+                        (str(pt) for _, pt in covering),
+                        key=lambda t: TRUST_RANK.get(t, 99),
+                    )
+                    gap_detail = f"已声明来源最高仅到 {best_trust}（覆盖源: {[pid for pid, _ in covering]}）"
+                else:
+                    gap_detail = "无任何 provider 声明覆盖"
+                err(
+                    f"[覆盖] 能力 {cid} 的 {kind} 字段 {f} (source_type={st}) "
+                    f"组合门槛要求 {eff_min}（capability={cap_trust}, field={meta.get('trust_min')}），"
+                    f"但{gap_detail}"
+                )
 
 # ---------- 6 文档 ----------
 for doc in sorted(glob.glob("**/*.md", recursive=True)):
@@ -1210,14 +1281,14 @@ rule_anchors = {
     "capabilities/synthesis.md": ["judgment/veto-rules.yaml"],
     "workflows/core/a_single_fund.yaml": ["judgment/veto-rules.yaml"],
     "contracts/famas.contract.json": ["六类反证模式"],
-    "core/capability-registry.yaml": ["六类模式"],
+    "core/capability-registry.yaml": ["六类模式", "auxiliary_l2_fields"],
     "judgment/devils-advocate.md": ["六类模式检查清单", "⑥ 来源身份", "六类均无实质发现"],
     "judgment/framework.md": ["六类反证均无实质发现"],
     "judgment/README.md": ["六类反证检查清单"],
     "workflows/judgment/thesis_challenge.yaml": ["check_all_modes: true", "六类反证", "来源身份"],
-    "data/gateway.md": ["implausible_value", "指标级权限差异", "文档身份误召回", "已实测源优先"],
+    "data/gateway.md": ["implausible_value", "指标级权限差异", "文档身份误召回", "已实测源优先", "auxiliary_l2_fields"],
     "data/semantic-fields.yaml": ["versioning", "retrieval_granularity"],
-    "policies/source-trust.md": ["文档身份校验", "指标级无权限"],
+    "policies/source-trust.md": ["文档身份校验", "指标级无权限", "auxiliary_l2_fields"],
     "templates/periodic_report_memo.md": ["not_retrievable_sections"],
     "workflows/data-quality/cross_source_verify.yaml": ["单源降级"],
 }
