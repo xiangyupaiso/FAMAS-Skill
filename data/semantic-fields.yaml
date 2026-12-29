@@ -241,6 +241,7 @@ fields:
     allow_l3_fallback: false
     freshness: "本次会话"
     provider_hints: [user_input]
+    source_type: "user-input"
     note: "涉及用户数据，遵循双重授权；不写入仓库"
 
   # ---- 定期报告阅读专用字段（v2.0 新增）----

@@ -18,6 +18,8 @@ steps:
     with: {horizon: "$inputs.hold_period"}
   - use: performance_metrics
     with: {lookback: "1y"}
+  - use: devils_advocate
+    with: {upstream_blocks: "$steps"}
   - use: synthesis
     with: {lens: "risk", upstream_blocks: "$steps"}
 render: decision_memo

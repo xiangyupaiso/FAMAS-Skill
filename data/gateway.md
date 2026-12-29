@@ -21,7 +21,7 @@
 ## 二、取数链路（六步）
 
 ```
-1 收集请求    汇总本次 DAG 所有能力的 requires，去重
+1 收集请求    汇总本次 DAG 所有能力的 requires 与 optional_requires，去重（optional_requires 缺失时仅记入 missing_fields 提示，不阻断能力核心计算）
 2 选源        按 provider.priority 与字段 trust_min 过滤；未连接/未授权/scope 不足的源剔除
 3 探测        对候选源调用 tools/list，取得本次会话真实可用的工具清单
 4 映射        按 capability_hints 与工具描述，生成 语义字段 -> 工具名 + 参数 的临时映射表
@@ -45,12 +45,12 @@
 ```
 
 - **能力门控与字段门槛边界**：每个字段的有效门槛优先遵循 `data/semantic-fields.yaml` 中的 `field.trust_min`；`core/capability-registry.yaml` 中的 `capability.trust_min` 仅约束该能力的核心披露输出下限及未标注字段的默认下限，**禁止将能力依赖列表中的显式 L2 辅助字段（如 `fund_profile` 的 `fund_classification`、`cost_model` 的 `turnover_history`、`people` 的 `manager_performance`）静默升级为 L1**。这些辅助字段按 `L2` 正常从已连接 L2 源取数，并在 provenance 中显式标注 `confidence: L2`。
-- 未通过过滤的字段 → 写入 `missing_fields`，依赖它的计算跳过。
+- 未通过过滤的字段 → 写入 `missing_fields`，依赖它的计算跳过（`optional_requires` 缺失时仅记入 `missing_fields` 提示，不阻断能力核心计算）。
 - **条件化 L3 回退（与 `policies/source-trust.md` 第二节对齐）**：默认不允许为了满足字段而降低可信度等级；**仅当全部 L1 与 L2 源均不可用，且字段在 `data/semantic-fields.yaml` 中显式声明 `trust_min: L2` 与 `allow_l3_fallback: true` 时**，才允许回退至 L3 数据源（如 AKShare），并强制注入 `confidence: L3`、`second_hand: true` 与降级提示。全部 `trust_min: L1` 字段（`allow_l3_fallback: false`）与未允许降级的 L2 字段仍严禁降级，缺失时直接写入 `missing_fields`；`L4`（模型记忆）在任何情况下均严禁作为数值来源。
 - **混合可信度 provider**（2026-11-07 首跑新增，全量推广）：同一连接器可同时提供一手披露文件与结构化接口。选源时根据字段的 `expected_source_type` 匹配 provider 的 `trust_by_source_type` 对应等级，而不是按 `trust` 整体值一刀切。例：公告 / 定期报告 / 招募说明书 / 官方政策原文走 `disclosure_original: L1`，档案 / 净值 / 业绩 / 持仓 / 筛选 / 宏观等结构化接口走 `structured_api: L2`，媒体转述与研报摘录走 `second_hand_news: L3`。未实测核验的 L2 数据源在声明 `disclosure_original: L1` 时，运行时仍须受 `document_title_match` 校验与 `rejected_cross_document` 否决项约束，若实际返回非一手摘要须自动降标为 `L2` 或 `L3`。
 - **非外部取数字段隔离**：
-  - **用户输入字段**（`expected_source_type: user_input`，如 `portfolio_input`）：仅来源于本次会话用户输入，豁免外部 provider 覆盖与路由，遵循双重授权、不写入仓库。
-  - **假设驱动字段**（`expected_source_type: assumption-driven`，如 `trading_costs`）：不从 provider 取数，允许没有 coverage 声明；由能力单元使用 `assumptions` 默认参数计算，输出标 `estimated: true` 并列入 `missing_fields` 提示，不得伪装成实测数据。
+  - **用户输入字段**（`expected_source_type: user_input` / `source_type: user-input`，如 `portfolio_input`）：仅来源于本次会话用户输入，不发起外部 MCP 取数，豁免外部 provider 覆盖与路由，遵循双重授权、不写入仓库。
+  - **假设驱动字段**（`expected_source_type: assumption-driven` / `source_type: assumption-driven`，如 `trading_costs`）：不从 provider 取数，允许没有 coverage 声明；由能力单元使用 `assumptions` 默认参数计算，输出标 `estimated: true` 并列入 `missing_fields` 提示，不得伪装成实测数据。
 
 ---
 
