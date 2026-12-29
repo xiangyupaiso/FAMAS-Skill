@@ -1031,6 +1031,50 @@ else:
         except Exception as e:  # noqa: BLE001
             err(f"[一致性] 输出闸自检异常: {type(e).__name__}: {e}")
 
+renderer = Path("tools/render_report.py")
+if not renderer.exists():
+    err("[一致性] 缺少 HTML 报告渲染器 tools/render_report.py")
+else:
+    try:
+        ast.parse(renderer.read_text(encoding="utf-8"))
+    except SyntaxError as e:
+        err(f"[一致性] HTML 渲染器语法错误: {e}")
+    else:
+        try:
+            r_spec = importlib.util.spec_from_file_location("famas_render_report", renderer)
+            if r_spec is None or r_spec.loader is None:
+                err("[一致性] 无法加载 HTML 渲染器 tools/render_report.py")
+            else:
+                r_mod = importlib.util.module_from_spec(r_spec)
+                r_spec.loader.exec_module(r_mod)
+                declared_tpls = set(getattr(r_mod, "SUPPORTED_TEMPLATES", ()))
+                if declared_tpls != templates:
+                    missing_t = sorted(templates - declared_tpls)
+                    extra_t = sorted(declared_tpls - templates)
+                    err(
+                        f"[一致性] tools/render_report.py SUPPORTED_TEMPLATES 与 templates/ 不一致："
+                        f"遗漏 {missing_t}，多余 {extra_t}"
+                    )
+                wf_map = getattr(r_mod, "WORKFLOW_TEMPLATE_MAP", None)
+                if not isinstance(wf_map, dict):
+                    err("[一致性] tools/render_report.py 缺少 WORKFLOW_TEMPLATE_MAP 映射")
+                else:
+                    expected_wf_map = {wid: d.get("render") for wid, d in workflows.items()}
+                    missing_w = sorted(set(expected_wf_map) - set(wf_map))
+                    extra_w = sorted(set(wf_map) - set(expected_wf_map))
+                    if missing_w:
+                        err(f"[一致性] tools/render_report.py WORKFLOW_TEMPLATE_MAP 缺少工作流: {missing_w}")
+                    if extra_w:
+                        err(f"[一致性] tools/render_report.py WORKFLOW_TEMPLATE_MAP 包含未知工作流: {extra_w}")
+                    for wid in sorted(set(expected_wf_map) & set(wf_map)):
+                        if wf_map[wid] != expected_wf_map[wid]:
+                            err(
+                                f"[一致性] tools/render_report.py 工作流 {wid} 模板映射为 {wf_map[wid]}，"
+                                f"与工作流 YAML 声明 {expected_wf_map[wid]} 不一致"
+                            )
+        except Exception as e:  # noqa: BLE001
+            err(f"[一致性] HTML 渲染器静态检查异常: {type(e).__name__}: {e}")
+
 probe_providers: dict[str, list[tuple[str, dict]]] = {}
 for p in sorted(glob.glob("data/providers/*.yaml")):
     d = parsed.get(rel(p)) or {}

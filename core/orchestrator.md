@@ -12,7 +12,7 @@
 | `branch` | 互斥分支，`default` 必填 | 见下方 |
 | `include` | 内联展开另一条工作流（可带参数覆盖） | `include: {workflow: core/a_single_fund, with: {fund_code: "$alert.fund_code"}}` |
 | `loop` | 对集合逐项执行同一能力，结果聚合 | `loop: {over: "$holdings", use: fund_profile, as: profiles}` |
-| `render` | 指定输出模板并结束 | `render: rating_card` |
+| `render` | 指定输出模板并结束（支持通过 `tools/render_report.py` 输出单文件 HTML 与打印级 A4 PDF） | `render: rating_card` |
 
 ## 二、执行约束
 
@@ -68,6 +68,7 @@ $source.trust >= 'L2'
 - 数据源不可用：见 `core/SKILL.md` 第六节与 `policies/source-trust.md`
 - 能力所需字段缺失：跳过该计算，不阻断整条工作流
 - `render` 模板缺失：回退到 `templates/decision_memo.md`，并说明模板缺失
+- 可视化交付：当需要单文件 HTML 或 A4 PDF 交付时，按 `templates/_render.md` 调用 `python tools/render_report.py <run_output.json> -o <report.html> [--markdown <report.md>] [--pdf]`，渲染完成后默认联动 `tools/check_report.py` 过闸，未通过禁止放行
 
 ## 七、监控型工作流
 

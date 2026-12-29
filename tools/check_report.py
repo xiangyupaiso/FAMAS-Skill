@@ -73,6 +73,49 @@ BENCHMARK_MARKERS = (
     "生效日", "版本核对", "benchmark_version", "基准变更", "未核对", "versioning",
 )
 
+LOCAL_PATH_LEAK_RE = re.compile(
+    r"(?:"
+    r"file://[^\s\"'<>)]+"
+    r"|(?<![A-Za-z0-9_.:/-])/(?:Users|home|var/folders|private/var)/[^\s\"'<>)]+"
+    r"|[A-Za-z]:\\(?:Users|Documents and Settings)\\[^\s\"'<>)]+"
+    r")",
+    re.I,
+)
+FIGURE_BLOCK_RE = re.compile(r"<figure\b[^>]*>.*?</figure>", re.I | re.S)
+SVG_TAG_RE = re.compile(r"<svg\b", re.I)
+CHART_PROVENANCE_SRC_RE = re.compile(r"来源|provenance|数据源", re.I)
+CHART_PROVENANCE_TRUST_RE = re.compile(r"\bL[123]\b|置信度")
+
+
+def find_local_path_leaks(text: str) -> list[str]:
+    """检测本地文件路径泄露（file://、/Users/、/home/、Windows 绝对路径等）。"""
+    seen: list[str] = []
+    for m in LOCAL_PATH_LEAK_RE.finditer(text):
+        hit = m.group(0)
+        if hit not in seen:
+            seen.append(hit)
+    return seen
+
+
+def find_unattributed_charts(html_text: str) -> list[str]:
+    """检测 HTML 中缺少溯源标注（来源 + 置信度等级）的图表块。"""
+    issues: list[str] = []
+    figures = list(FIGURE_BLOCK_RE.finditer(html_text))
+    for idx, m in enumerate(figures, 1):
+        block = m.group(0)
+        if not SVG_TAG_RE.search(block) and "chart" not in block.lower():
+            continue
+        has_src = bool(CHART_PROVENANCE_SRC_RE.search(block))
+        has_trust = bool(CHART_PROVENANCE_TRUST_RE.search(block))
+        if not (has_src and has_trust):
+            issues.append(f"图表块 #{idx} 缺少溯源标注（需同时包含来源与 L1/L2/L3 置信度等级）")
+
+    stripped_figures = FIGURE_BLOCK_RE.sub("", html_text)
+    bare_svgs = len(SVG_TAG_RE.findall(stripped_figures))
+    if bare_svgs:
+        issues.append(f"存在 {bare_svgs} 个未封装在带溯源说明 <figure> 内的裸 <svg> 图表块")
+    return issues
+
 
 def forbidden_words() -> list[str]:
     p = ROOT / "policies" / "forbidden-words.txt"
@@ -199,6 +242,16 @@ def scan(path: Path, words: list[str]) -> tuple[list[str], list[str]]:
         if re.search(r"星级\s*[:：]\s*[1-5]|适配度\s*[:：]\s*(高|中|低)", raw):
             errors.append(f"结论强度 {cap_level} 却仍输出星级或适配度分档")
 
+    # 9 交付卫生检查：本地文件路径泄露拦截
+    leaks = find_local_path_leaks(raw)
+    if leaks:
+        errors.append(f"交付卫生不通过：检测到本地文件路径泄露: {leaks[:5]}")
+
+    # 10 交付卫生检查：HTML 无溯源图表块拦截
+    if path.suffix.lower() == ".html":
+        for chart_issue in find_unattributed_charts(raw):
+            errors.append(f"交付卫生不通过：{chart_issue}")
+
     return errors, warnings
 
 
@@ -234,6 +287,16 @@ def self_test(words: list[str]) -> list[str]:
         problems.append("自检失败：正文 C1 行绕过未被拦截")
     if not [w for w in words if w in strip_meta(bypass_meta)]:
         problems.append("自检失败：任意 compliance-meta 注释块绕过未被拦截")
+    if not find_local_path_leaks("数据路径 file:///Users/alice/report.html 与 /home/bob/data.json"):
+        problems.append("自检失败：本地文件路径泄露未被拦截")
+    if find_local_path_leaks("仓库相对路径 runs/2026-11-07/first_run_report.html 属于合法引用"):
+        problems.append("自检失败：仓库相对路径被误判为本地路径泄露")
+    if not find_unattributed_charts('<figure class="chart-card"><svg></svg></figure>'):
+        problems.append("自检失败：无溯源图表块未被拦截")
+    if find_unattributed_charts(
+        '<figure class="chart-card"><svg></svg><figcaption class="src">来源：Wind Alice · 时点：2026-11-06 · 等级：L2</figcaption></figure>'
+    ):
+        problems.append("自检失败：带完整溯源的图表块被误杀")
     return problems
 
 
