@@ -244,6 +244,13 @@ for wid, d in workflows.items():
         err(f"[编排] {wid} 展开后含 {n_syn} 个 synthesis（include 抑制规则失效）")
     if n_syn == 1 and exp_uses[-1] != "synthesis":
         err(f"[编排] {wid} 展开后 synthesis 不是最后一步")
+    if n_syn >= 1:
+        if "devils_advocate" not in exp_uses:
+            err(f"[编排] {wid} 展开后含 synthesis 但缺少前置 devils_advocate")
+        else:
+            syn_idx = exp_uses.index("synthesis")
+            if any(i > syn_idx for i, u in enumerate(exp_uses) if u == "devils_advocate"):
+                err(f"[编排] {wid} 展开后 devils_advocate 排在 synthesis 之后")
 
 # ---------- 5 字段覆盖 ----------
 covered: set[str] = set()
@@ -367,6 +374,58 @@ if probe.exists():
             err(f"[一致性] 覆盖表统计不一致：声明 {declared}，实际 {actual}")
         if sum(actual) != len(fields_def):
             err(f"[一致性] 覆盖表字段数 {sum(actual)} != 语义字段字典 {len(fields_def)}")
+
+veto_doc = parsed.get("judgment/veto-rules.yaml") or {}
+vetoes = veto_doc.get("vetoes", []) if isinstance(veto_doc, dict) else []
+syn_txt = Path("capabilities/synthesis.md").read_text(encoding="utf-8")
+for v in vetoes:
+    if not isinstance(v, dict):
+        continue
+    vid = v.get("id", "<unknown>")
+    fpath = str(v.get("field", ""))
+    parts = fpath.split(".")
+    valid_field = False
+    if len(parts) == 2:
+        blk, fld = parts
+        if blk == "envelope":
+            valid_field = fld in envelope_props
+        elif blk in blocks:
+            valid_field = fld in blocks[blk].get("fields", [])
+    if not valid_field:
+        err(f"[一致性] veto-rules.yaml 规则 {vid} 的 field '{fpath}' 不在 contracts/famas.contract.json 中")
+    if vid and vid not in syn_txt:
+        err(f"[一致性] veto-rules.yaml 规则 {vid} 未在 capabilities/synthesis.md 中列出")
+
+dl_contract = set((blocks.get("decision_log") or {}).get("fields", []))
+dl_schema_doc = parsed.get("judgment/decision-log.schema.json") or {}
+dl_schema = set(((dl_schema_doc.get("properties") or {}) if isinstance(dl_schema_doc, dict) else {}).keys())
+if dl_contract != dl_schema:
+    only_c = sorted(dl_contract - dl_schema)
+    only_s = sorted(dl_schema - dl_contract)
+    err(f"[一致性] decision_log 字段不一致: 仅在 contract={only_c}，仅在 decision-log.schema.json={only_s}")
+
+five_mode_re = re.compile(
+    r"五类(?:反证|模式|均无)|5\s*类(?:反证|模式)|check_all_five_modes|five[- ]modes?",
+    re.I,
+)
+active_mode_docs = sorted(
+    {
+        "contracts/famas.contract.json",
+        "core/capability-registry.yaml",
+        "core/SKILL.md",
+        "MIGRATION.md",
+        *glob.glob("judgment/*.md"),
+        *glob.glob("capabilities/*.md"),
+        *glob.glob("workflows/**/*.yaml", recursive=True),
+    }
+)
+for p in active_mode_docs:
+    if not Path(p).exists():
+        continue
+    ptxt = Path(p).read_text(encoding="utf-8")
+    m_five = five_mode_re.search(ptxt)
+    if m_five:
+        err(f"[一致性] {rel(p)} 仍包含五类反证表述 '{m_five.group(0)}'（应为六类模式）")
 
 # ---------- 9 单一入口（平台无关） ----------
 root_skill = Path("SKILL.md")

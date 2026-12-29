@@ -38,7 +38,7 @@
       "generated_at": {"type": "string", "description": "北京时间 ISO 8601"},
       "lens": {"type": "string", "enum": ["retail", "fund_manager", "fof", "risk", "advisor"]},
       "inputs": {"type": "object"},
-      "blocks": {"type": "object", "description": "本次 DAG 产出的能力输出块，键为能力 id"},
+      "blocks": {"type": "object", "description": "本次 DAG 产出的能力输出块，键与 core/capability-registry.yaml 中各能力声明的 outputs 一致（如 periodic_report_reader 产出 periodic_report，devils_advocate 产出 counter_evidence）"},
       "missing_fields": {"type": "array", "items": {"type": "string"}, "description": "未取到的语义字段，必须在报告中显式列出"},
       "source_conflicts": {"type": "array", "description": "多源分歧，见 policies/source-trust.md"},
       "alert_summary": {"type": "object", "description": "监控巡检的预警计数：high / medium / low"},
@@ -104,10 +104,10 @@
       "fields": ["weakest_assumptions", "counter_signals", "alternative_explanations", "benchmark_sensitivity", "invalidation_conditions", "confidence_cap", "missing_evidence", "checked_modes"],
       "provenance_required": true,
       "layer": "judgment",
-      "note": "五类反证模式逐类检查；synthesis 的 counter_evidence 段必须引用本块"
+      "note": "六类反证模式逐类检查（含来源身份反证）；synthesis 的 counter_evidence 段必须引用本块"
     },
     "decision_log": {
-      "fields": ["log_id", "workflow_id", "fund_code", "as_of", "hypothesis", "evidence_refs", "counter_evidence_ref", "conclusion", "invalidation_conditions", "lens", "review_due", "outcome_checked", "calibration_notes", "records"],
+      "fields": ["log_id", "workflow_id", "fund_code", "as_of", "lens", "hypothesis", "evidence_refs", "counter_evidence_ref", "confidence_cap", "conclusion", "invalidation_conditions", "review_due", "outcome_checked", "calibration_notes", "error_layer", "deviation", "privacy", "records"],
       "provenance_required": false,
       "layer": "judgment",
       "note": "会话内记录，用于季度校准；仅在用户授权下本地持久化，不上传、不入库"

@@ -16,6 +16,8 @@ steps:
       with: {fund_code: "$inputs.fund_code", lens: "risk"}
   - use: relative_compare
     with: {fund_codes: "[$inputs.fund_code]", dimensions: ["performance", "cost", "manager"]}
+  - use: devils_advocate
+    with: {upstream_blocks: "$steps"}
   - use: synthesis
     with: {lens: "risk", alert_context: "$inputs.alert_type", upstream_blocks: "$steps"}
 render: decision_memo
