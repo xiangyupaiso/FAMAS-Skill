@@ -35,6 +35,15 @@ breakeven_h = 使 TCR_A(h) = TCR_C(h) 的最小 h（无解析解时按 0.25 年�
 
 输出：各方案逐年 TCR 表、临界持有期、临界点附近敏感性。**临界点不是持有建议**。
 
+## 确定性计算执行协议（强制调用 `tools/quant_engine.py`）
+
+- **禁止模型心算**：本能力所有费率累加、赎回费分档查表、TCR、成本侵蚀比例、同类分位、A/C 份额临界持有期数值求解及目标反推约束，**必须**调用本地确定性脚本 `tools/quant_engine.py`，严禁模型心算。
+- 调用命令：
+  - 持有成本与 A/C 临界点：`python3 tools/quant_engine.py cost --input <payload.json>`（或 stdin）
+  - 目标资金/期限/成本约束反推：`python3 tools/quant_engine.py goal_backsolve --input <payload.json>`（或 stdin）
+- 核心输入字段：`management_fee`、`custody_fee`、`service_fee`、`subscription_fee`、`redemption_schedule`（按持有天数分档）、`turnover_rate`、`one_way_trading_cost`、`gross_return_by_horizon`、`peer_tcrs`、`current_scale_yi`、`scale_history_yi`、`qdii_surcharge`、`compare_share_classes`（含 `class_a`/`class_c`/`step_years: 0.25`）。
+- 所有隐性交易成本与假设驱动参数在输出中强制标注 `estimated: true` 并汇总于 `assumptions` 子块。
+
 ## 输出要求
 
 - 结构化输出 `cost_model` 块；每个数值带 `source`、`as_of`、`estimated` 标记

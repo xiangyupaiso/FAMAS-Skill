@@ -20,10 +20,22 @@
 | 最大回撤 | 区间内峰值到谷值；附回撤起止日与修复天数，未修复标 `not_recovered` |
 | 夏普 / 卡玛 | 夏普 = (年化收益 − 无风险利率)/年化波动；卡玛 = 年化收益/最大回撤；**注明无风险利率取值** |
 | 波动率 / 下行风险 | 年化标准差；下行波动按目标半方差计算，注明目标值 |
+| 索提诺比率 | `sortino_ratio` = (年化收益 − 目标收益率)/下行波动率；分母为零返 `null` |
+| 信息比率 / Beta | `information_ratio` = 年化超额收益 / 跟踪误差；`beta` = Cov(基金, 基准) / Var(基准)；跨基准变更标 `benchmark_version_break` |
 | 滚动稳定性 | 滚动 12 月收益的分布、正负月份占比、相对基准月度胜率 |
 | 风格分析 | 价值/成长、大盘/小盘倾向；季度风格漂移距离需说明是持仓法还是收益回归法 |
 | 行业归因 | 前三大重仓行业及占比、HHI、相对基准行业偏离；季报为季末快照 |
-| 持仓分析 | 前十大重仓占比、换手率趋势、重仓股留存率 |
+| 持仓分析 | 前十大重仓占比、换手率趋势、重仓股留存率（`top10_retention_rate`） |
+| 定投 XIRR 回测 | 基于不规则现金流日期求解 `sip_xirr`（牛顿迭代 + 二分兜底），输出累计投入、期末市值及目标收益率触发回测统计 |
+
+## 确定性计算执行协议（强制调用 `tools/quant_engine.py`）
+
+- **禁止模型心算**：本能力所有定量指标**必须**通过零依赖本地脚本 `tools/quant_engine.py` 确定性计算，严禁语言模型在自然语言上下文中手工推算或估算任何净值/收益率/风险指标。
+- 调用命令：
+  - 业绩与风险：`python3 tools/quant_engine.py performance --input <payload.json>`（或通过 stdin 传入 JSON）
+  - 定投 XIRR 与回测：`python3 tools/quant_engine.py sip --input <payload.json>`
+- 核心输入字段：`nav_series`（`[{"date":"YYYY-MM-DD","nav":1.23}]`）、`frequency`（`daily`/`weekly`/`monthly`）、`risk_free_rate`、`target_return`、`benchmark_series` 或 `benchmark_components`、`benchmark_versions`、`alt_benchmark_series`、`style_snapshots`、`sector_weights`、`benchmark_sector_weights`、`holdings_history`、`turnover_history`；`sip` 接受 `cashflows` 或 `contributions` + `nav_series` + 可选 `target_return_rate`。
+- 输出严格对齐 `contracts/famas.contract.json`（含 `value`、`unit`、`window`、`provenance` 及 `insufficient_history` / `not_recovered` / `benchmark_version_break` 状态标记）。
 
 ## 基准版本核对（2026-11-07 首跑新增，跨期对照前必做）
 

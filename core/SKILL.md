@@ -48,13 +48,13 @@ Core 常驻；其余文件只在被路由命中时读取，避免上下文膨胀
 Step 1  解析意图 → router.md 得到 workflow_id 与参数；参数缺失时按工作流 inputs 逐个追问（一次问完）
 Step 2  读取工作流 YAML → 展开 include → 生成执行 DAG；若用户指定了部分能力/维度，按 orchestrator 的"临时拼装"规则裁剪 DAG
 Step 3  对每个 use，先在注册表校验 id、inputs、requires、trust_min，再读取对应 capabilities/*.md
-Step 4  取数：向 data/gateway.md 声明语义字段，由网关探测可用 MCP 并路由；任何数字必须带 source / as_of / confidence
+Step 4  取数与确定性计算：向 data/gateway.md 声明语义字段，由网关探测可用 MCP 并路由；所有事实层定量指标（业绩风险、成本 TCR/临界点、组合穿透与相关性、目标反推、定投 XIRR）必须调用 `python3 tools/quant_engine.py <performance|cost|portfolio|goal_backsolve|sip>` 确定性计算，严禁模型心算；任何数字必须带 source / as_of / confidence
 Step 5  读文档：命中报告类工作流时由 periodic_report_reader 读季报/半年报/年报；章节片段先做 document_title_match 校验，标题/报告期不匹配标 rejected_cross_document 整条丢弃；只做原文摘录与三类对照，读而不存
 Step 6  判断：devils_advocate 六类反证（含来源身份）→ veto-rules 一票否决（含跨文档误召回、基准版本变更）→ synthesis 四段式结论；字段一律以 contracts/famas.contract.json 为准
 Step 7  过闸：policies/compliance.md 全项检查 → 按 templates/ 渲染 → tools/check_report.py 输出闸扫描（禁止词 + 免责声明 + 溯源 + 口径 + 文档身份 + 基准版本）→ 交付
 ```
 
-**禁止**：跳过 Step 7；在能力单元里写"我认为/建议买入"；用模型记忆填补未取到的数值；把密钥写入任何被提交的文件；在 `synthesis` 里自行编写反证段。
+**禁止**：跳过 Step 7；在能力单元里写"我认为/建议买入"；用模型记忆填补未取到的数值；**用模型心算替代 `tools/quant_engine.py` 计算事实层定量指标**；把密钥写入任何被提交的文件；在 `synthesis` 里自行编写反证段。
 
 ---
 

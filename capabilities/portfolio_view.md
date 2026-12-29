@@ -20,6 +20,13 @@
 | 相关性 | 基金间净值相关系数矩阵、尾部相关（分位数定义须写明）、危机区间相关性变化 |
 | 隐性集中 | 穿透到个股层面的实际重叠；表面分散但底层集中的识别结果，附计算过程 |
 
+## 确定性计算执行协议（强制调用 `tools/quant_engine.py`）
+
+- **禁止模型心算**：本能力所有组合权重校验、资产配置加权、穿透前十大个股重叠、HHI、相关系数矩阵与 5% 分位数尾部相关矩阵，**必须**调用本地确定性脚本 `tools/quant_engine.py portfolio`，严禁模型心算。
+- 调用命令：`python3 tools/quant_engine.py portfolio --input <payload.json>`（或通过 stdin 传入 JSON）。
+- 核心输入字段：`holdings`（每项含 `fund_code`、`fund_name`、`weight`、`asset_mix`、`top_holdings`、`sector_weights`、`style_exposure`、`nav_series`）、`weight_unit`（`ratio` 期望合计 1.0 或 `pct` 期望合计 100.0）、`weight_basis`、`tail_quantile`（默认 `0.05`）。
+- 权重合计不为 100%（或 1.0）时脚本直接返回 `status: "weight_sum_error"` 与实际 `weight_sum`（退出码 2），绝不自动归一化。
+
 ## 输出要求
 
 - 结构化输出 `portfolio_view` 块；所有占比带 `weight_basis`（按净资产 / 按持仓市值）
