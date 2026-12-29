@@ -15,6 +15,7 @@ steps:
   - use: portfolio_view
     with: {holdings: "$inputs.holdings", lookback: "$inputs.lookback"}
   - parallel:
+      - performance_metrics
       - cost_model
       - relative_compare
   - use: synthesis

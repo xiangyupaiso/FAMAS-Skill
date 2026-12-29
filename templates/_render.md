@@ -31,6 +31,9 @@
 | R5 | `source_conflicts` 非空时，渲染成「来源分歧」表，列全部来源与取值 |
 | R6 | 模板不得包含评价性措辞、交易信号、推荐语 |
 | R7 | 渲染完成后由 Core 执行 `policies/compliance.md` 输出前检查清单 |
+| R8 | **逐工作流契约块绑定**：模板中无条件引用的契约块，必须由每个指定该 `render` 的工作流（含 `include` 展开与显式 `runtime_blocks`）产出；仅部分工作流产出的块必须用 `{% if <block> %}...{% endif %}` 条件包裹 |
+| R9 | **输入与循环字段契约化**：模板引用 `{{ envelope.inputs.<key> }}` 时，无条件引用须在全部消费该模板的工作流 `inputs` 中声明，条件引用（`{% if envelope.inputs.<key> %}`）须至少在一个消费工作流中声明；运行期元数据一律定义在 `envelope.properties`；`{% for var in collection %}` 的元素属性须在 `contracts/famas.contract.json` 的 `item_fields` 或 `items_block` 中声明 |
+| R10 | **判断层合规**：被 `category: judgment` 工作流指定的模板，必须同时引用四段式字段（`synthesis.hypothesis`、`synthesis.evidence_refs`、`synthesis.counter_evidence`、`synthesis.invalidation_conditions`）与 `counter_evidence.confidence_cap` |
 
 ## 模板索引
 

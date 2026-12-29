@@ -80,8 +80,10 @@ contract = parsed.get("contracts/famas.contract.json") or {}
 caps = reg.get("capabilities", []) if isinstance(reg, dict) else []
 fields_def = sem.get("fields", {}) if isinstance(sem, dict) else {}
 blocks = contract.get("blocks", {}) if isinstance(contract, dict) else {}
-envelope_props = set((contract.get("envelope", {}) or {}).get("properties", {}))
+envelope_prop_defs = (contract.get("envelope", {}) or {}).get("properties", {}) if isinstance(contract, dict) else {}
+envelope_props = set(envelope_prop_defs)
 cap_ids = {c["id"] for c in caps}
+cap_outputs = {c["id"]: list(c.get("outputs", [])) for c in caps}
 templates = {
     Path(p).stem for p in glob.glob("templates/*.md")
 } - {"_render"}
@@ -104,8 +106,8 @@ for c in caps:
     if not Path(c.get("file", "")).exists():
         err(f"[引用] 能力 {c['id']} 的文件不存在: {c.get('file')}")
 for b in blocks:
-    if b not in produced and b not in {"alert", "decision_log"}:
-        warn(f"[引用] 契约块 {b} 不由任何能力产出")
+    if b not in produced and not (blocks[b] or {}).get("runtime_supplied"):
+        warn(f"[引用] 契约块 {b} 不由任何能力产出且未标记 runtime_supplied")
 
 for p in sorted(glob.glob("data/providers/*.yaml")):
     d = parsed.get(rel(p)) or {}
@@ -126,37 +128,217 @@ for p in sorted(glob.glob("workflows/**/*.yaml", recursive=True)):
     if not rel(p).endswith(wid + ".yaml"):
         err(f"[引用] 工作流 id 与路径不一致: {wid} vs {rel(p)}")
 
-all_inputs = {k for d in workflows.values() for k in (d.get("inputs") or {})}
+# ---------- 3 模板占位符（结构化解析：契约块 / envelope.inputs / 循环 item_fields） ----------
+template_info: dict[str, dict] = {}
+TOKEN_RE = re.compile(r"(\{%.*?%\}|\{\{.*?\}\})", re.S)
+IDENT_PATH_RE = re.compile(r"^[A-Za-z_][A-Za-z_0-9]*(?:\.[A-Za-z_][A-Za-z_0-9]*)*$")
+DOTTED_IN_EXPR_RE = re.compile(r"[A-Za-z_][A-Za-z_0-9]*(?:\.[A-Za-z_][A-Za-z_0-9]*)+")
 
-# ---------- 3 模板占位符 ----------
-loopvars = {"f", "h", "r", "a", "x", "s", "i", "level"}
-envelope_allowed = envelope_props | all_inputs | {"inputs", "alerts"}
 for p in sorted(glob.glob("templates/*.md")):
     if p.endswith("_render.md"):
         continue
+    tpl_name = Path(p).stem
     txt = Path(p).read_text(encoding="utf-8")
-    for raw in re.findall(r"\{\{\s*([^}]+?)\s*\}\}", txt):
-        expr = raw.split("|")[0].strip()
-        if expr == "fixed_disclaimer":
-            continue
-        target = expr
-        if expr.startswith("provenance("):
-            target = expr[len("provenance("):].rstrip(")")
-        m = re.search(r"([A-Za-z_][A-Za-z_0-9]*)\.([A-Za-z_][A-Za-z_0-9]*)", target)
-        if not m:
-            continue
-        b, f = m.group(1), m.group(2)
-        if b in loopvars:
-            continue
-        if b == "envelope":
-            if f not in envelope_allowed:
-                err(f"[模板] {rel(p)}: envelope.{f} 未在契约或工作流 inputs 中定义")
-            continue
-        if b not in blocks:
-            err(f"[模板] {rel(p)}: 未知契约块 {b} (表达式 {expr})")
-            continue
-        if f not in blocks[b].get("fields", []):
-            err(f"[模板] {rel(p)}: {b}.{f} 不在契约字段清单")
+    required_blocks: set[str] = set()
+    conditional_blocks: set[str] = set()
+    required_inputs: set[str] = set()
+    conditional_inputs: set[str] = set()
+    referenced_block_fields: set[tuple[str, str]] = set()
+    if_stack: list[dict[str, set[str]]] = []
+    for_stack: list[tuple[str, set[str] | None]] = []
+
+    def is_block_guarded(bname: str) -> bool:
+        return any(bname in frame["blocks"] for frame in if_stack)
+
+    def is_input_guarded(ikey: str) -> bool:
+        return any(ikey in frame["inputs"] for frame in if_stack)
+
+    def lookup_loopvar(vname: str) -> tuple[bool, set[str] | None]:
+        for lv, allowed in reversed(for_stack):
+            if lv == vname:
+                return True, allowed
+        return False, None
+
+    def record_block(bname: str) -> None:
+        if is_block_guarded(bname):
+            conditional_blocks.add(bname)
+        else:
+            required_blocks.add(bname)
+
+    def record_input(ikey: str) -> None:
+        if is_input_guarded(ikey):
+            conditional_inputs.add(ikey)
+        else:
+            required_inputs.add(ikey)
+
+    def validate_path(target: str, raw_expr: str) -> None:
+        parts = target.split(".")
+        root = parts[0]
+        in_loop, allowed = lookup_loopvar(root)
+        if in_loop:
+            if len(parts) == 1:
+                return
+            if allowed is not None and parts[1] not in allowed:
+                err(f"[模板] {rel(p)}: 循环变量 {root}.{parts[1]} 不在契约 item_fields 清单 (表达式 {raw_expr})")
+            return
+        if root == "envelope":
+            if len(parts) < 2:
+                err(f"[模板] {rel(p)}: 非法 envelope 引用 (表达式 {raw_expr})")
+                return
+            prop = parts[1]
+            if prop not in envelope_props:
+                err(f"[模板] {rel(p)}: envelope.{prop} 未在契约 envelope.properties 中定义")
+                return
+            if prop == "inputs":
+                if len(parts) < 3:
+                    err(f"[模板] {rel(p)}: envelope.inputs 必须指明具体输入键 (表达式 {raw_expr})")
+                    return
+                record_input(parts[2])
+            else:
+                pdef = envelope_prop_defs.get(prop) or {}
+                if isinstance(pdef, dict) and pdef.get("items_block"):
+                    ib = pdef["items_block"]
+                    if ib in blocks:
+                        record_block(ib)
+            return
+        if root not in blocks:
+            err(f"[模板] {rel(p)}: 未知契约块 {root} (表达式 {raw_expr})")
+            return
+        if len(parts) < 2:
+            err(f"[模板] {rel(p)}: 契约块 {root} 缺少字段名 (表达式 {raw_expr})")
+            return
+        field = parts[1]
+        if field not in blocks[root].get("fields", []):
+            err(f"[模板] {rel(p)}: {root}.{field} 不在契约字段清单")
+            return
+        referenced_block_fields.add((root, field))
+        record_block(root)
+
+    def parse_if_guards(cond: str) -> dict[str, set[str]]:
+        g_blocks: set[str] = set()
+        g_inputs: set[str] = set()
+        for clause in re.split(r"\band\b", cond):
+            c = clause.strip()
+            if re.match(r"^[A-Za-z_][A-Za-z_0-9]*$", c) and c in blocks:
+                g_blocks.add(c)
+                continue
+            m_inp = re.match(r"^envelope\.inputs\.([A-Za-z_][A-Za-z_0-9]*)$", c)
+            if m_inp:
+                g_inputs.add(m_inp.group(1))
+                continue
+            for dp in DOTTED_IN_EXPR_RE.findall(c):
+                validate_path(dp, c)
+        return {"blocks": g_blocks, "inputs": g_inputs}
+
+    for tok in TOKEN_RE.finditer(txt):
+        s = tok.group(1)
+        if s.startswith("{%"):
+            tag = s[2:-2].strip()
+            if tag.startswith("if "):
+                if_stack.append(parse_if_guards(tag[3:].strip()))
+            elif tag.startswith("elif "):
+                guards = parse_if_guards(tag[5:].strip())
+                if if_stack:
+                    if_stack[-1] = guards
+                else:
+                    err(f"[模板] {rel(p)}: 多余的 elif")
+            elif tag == "else":
+                if if_stack:
+                    if_stack[-1] = {"blocks": set(), "inputs": set()}
+                else:
+                    err(f"[模板] {rel(p)}: 多余的 else")
+            elif tag == "endif":
+                if if_stack:
+                    if_stack.pop()
+                else:
+                    err(f"[模板] {rel(p)}: 多余的 endif")
+            elif tag.startswith("for "):
+                m_for = re.match(r"^for\s+([A-Za-z_][A-Za-z_0-9]*)\s+in\s+(.+?)(?:\s+if\s+(.+))?$", tag)
+                if not m_for:
+                    err(f"[模板] {rel(p)}: 无法解析循环标签 {tag}")
+                    continue
+                lvar, coll, flt = m_for.group(1), m_for.group(2).strip(), m_for.group(3)
+                allowed: set[str] | None = None
+                if coll.startswith("["):
+                    allowed = set()
+                else:
+                    cparts = coll.split(".")
+                    if cparts[0] == "envelope":
+                        if len(cparts) >= 3 and cparts[1] == "inputs":
+                            ikey = cparts[2]
+                            record_input(ikey)
+                            inp_items = ((envelope_prop_defs.get("inputs") or {}).get("item_fields") or {})
+                            if ikey not in inp_items:
+                                err(f"[模板] {rel(p)}: 循环集合 envelope.inputs.{ikey} 未在契约中声明 item_fields")
+                            else:
+                                allowed = set(inp_items[ikey])
+                        elif len(cparts) == 2:
+                            prop = cparts[1]
+                            if prop not in envelope_props:
+                                err(f"[模板] {rel(p)}: 循环集合 envelope.{prop} 未在契约 envelope.properties 中定义")
+                            else:
+                                pdef = envelope_prop_defs.get(prop) or {}
+                                if isinstance(pdef, dict) and pdef.get("items_block"):
+                                    ib = pdef["items_block"]
+                                    if ib not in blocks:
+                                        err(f"[模板] {rel(p)}: envelope.{prop} 指向未知契约块 {ib}")
+                                    else:
+                                        allowed = set(blocks[ib].get("fields", []))
+                                        record_block(ib)
+                                elif isinstance(pdef, dict) and pdef.get("item_fields"):
+                                    allowed = set(pdef["item_fields"])
+                                else:
+                                    err(f"[模板] {rel(p)}: 循环集合 envelope.{prop} 未在契约中声明 items_block 或 item_fields")
+                        else:
+                            err(f"[模板] {rel(p)}: 非法循环集合 {coll}")
+                    elif len(cparts) == 2:
+                        cb, cf = cparts[0], cparts[1]
+                        if cb not in blocks:
+                            err(f"[模板] {rel(p)}: 循环集合引用未知契约块 {cb}")
+                        elif cf not in blocks[cb].get("fields", []):
+                            err(f"[模板] {rel(p)}: 循环集合 {cb}.{cf} 不在契约字段清单")
+                        else:
+                            referenced_block_fields.add((cb, cf))
+                            record_block(cb)
+                            ifields = (blocks[cb].get("item_fields") or {}).get(cf)
+                            if ifields is None:
+                                err(f"[模板] {rel(p)}: 循环集合 {cb}.{cf} 未在契约中声明 item_fields")
+                            else:
+                                allowed = set(ifields)
+                    else:
+                        err(f"[模板] {rel(p)}: 无法识别的循环集合 {coll}")
+                for_stack.append((lvar, allowed))
+                if flt:
+                    for dp in DOTTED_IN_EXPR_RE.findall(flt):
+                        validate_path(dp, flt)
+            elif tag == "endfor":
+                if for_stack:
+                    for_stack.pop()
+                else:
+                    err(f"[模板] {rel(p)}: 多余的 endfor")
+        else:
+            raw = s[2:-2].strip()
+            expr = raw.split("|")[0].strip()
+            if expr == "fixed_disclaimer":
+                continue
+            target = expr
+            if expr.startswith("provenance(") and expr.endswith(")"):
+                target = expr[len("provenance("):-1].strip()
+            if IDENT_PATH_RE.match(target):
+                validate_path(target, expr)
+
+    if if_stack:
+        err(f"[模板] {rel(p)}: 存在未闭合的 if 标签")
+    if for_stack:
+        err(f"[模板] {rel(p)}: 存在未闭合的 for 标签")
+
+    template_info[tpl_name] = {
+        "required_blocks": required_blocks,
+        "conditional_blocks": conditional_blocks,
+        "required_inputs": required_inputs,
+        "conditional_inputs": conditional_inputs,
+        "referenced_block_fields": referenced_block_fields,
+    }
 
 # ---------- 4 编排 ----------
 def collect_uses(node) -> list[str]:
@@ -222,12 +404,39 @@ def expand(wid: str, stack: tuple[str, ...]) -> list[dict]:
     return seq
 
 
+def expand_runtime_blocks(wid: str, visited: set[str] | None = None) -> set[str]:
+    visited = visited or set()
+    if wid in visited or wid not in workflows:
+        return set()
+    visited.add(wid)
+    d = workflows[wid]
+    rblocks = set(d.get("runtime_blocks") or [])
+    for t in includes(d.get("steps", [])):
+        rblocks |= expand_runtime_blocks(t, visited)
+    return rblocks
+
+
+FOUR_PART_FIELDS = {
+    ("synthesis", "hypothesis"),
+    ("synthesis", "evidence_refs"),
+    ("synthesis", "counter_evidence"),
+    ("synthesis", "invalidation_conditions"),
+}
+CONFIDENCE_CAP_FIELD = ("counter_evidence", "confidence_cap")
+template_consumers: dict[str, list[str]] = {t: [] for t in templates}
+
 for wid, d in workflows.items():
     for t in includes(d.get("steps", [])):
         if t not in workflows:
             err(f"[编排] {wid} include 目标不存在: {t}")
-    if d.get("render") not in templates:
-        err(f"[编排] {wid} 的 render 模板不存在: {d.get('render')}")
+    render_tpl = d.get("render")
+    if render_tpl not in templates:
+        err(f"[编排] {wid} 的 render 模板不存在: {render_tpl}")
+    for rb in d.get("runtime_blocks") or []:
+        if rb not in blocks:
+            err(f"[编排] {wid} 的 runtime_blocks 引用了未知契约块: {rb}")
+        elif not (blocks[rb] or {}).get("runtime_supplied"):
+            err(f"[编排] {wid} 的 runtime_blocks.{rb} 未在契约中标记 runtime_supplied: true")
     uses = [u for u in collect_uses(d.get("steps", [])) if u != "noop"]
     for u in uses:
         if u not in cap_ids:
@@ -244,6 +453,34 @@ for wid, d in workflows.items():
         err(f"[编排] {wid} 展开后含 {n_syn} 个 synthesis（include 抑制规则失效）")
     if n_syn == 1 and exp_uses[-1] != "synthesis":
         err(f"[编排] {wid} 展开后 synthesis 不是最后一步")
+
+    produced_blocks = {o for u in exp_uses for o in cap_outputs.get(u, [])} | expand_runtime_blocks(wid)
+    if render_tpl in template_info:
+        template_consumers[render_tpl].append(wid)
+        tinfo = template_info[render_tpl]
+        missing_blocks = sorted(tinfo["required_blocks"] - produced_blocks)
+        if missing_blocks:
+            err(f"[编排] 工作流 {wid} 缺少模板 {render_tpl} 必需的契约块: {missing_blocks}")
+        wf_inputs = set((d.get("inputs") or {}).keys())
+        missing_inputs = sorted(tinfo["required_inputs"] - wf_inputs)
+        if missing_inputs:
+            err(f"[模板] 工作流 {wid} 缺少模板 {render_tpl} 引用的工作流输入: {missing_inputs}")
+        if d.get("category") == "judgment":
+            if "counter_evidence" not in produced_blocks:
+                err(f"[规则10] 判断层工作流 {wid} 未产出 counter_evidence 块")
+            if "synthesis" not in produced_blocks:
+                err(f"[规则10] 判断层工作流 {wid} 未产出 synthesis 块")
+            missing_fp = sorted(f"{b}.{f}" for b, f in (FOUR_PART_FIELDS - tinfo["referenced_block_fields"]))
+            if missing_fp:
+                err(f"[规则10] 判断层工作流 {wid} 的模板 {render_tpl} 缺少四段式字段: {missing_fp}")
+            if CONFIDENCE_CAP_FIELD not in tinfo["referenced_block_fields"]:
+                err(f"[规则10] 判断层工作流 {wid} 的模板 {render_tpl} 缺少 counter_evidence.confidence_cap")
+
+for tpl_name, tinfo in template_info.items():
+    consumers = template_consumers.get(tpl_name, [])
+    union_inputs = {k for w in consumers for k in (workflows[w].get("inputs") or {})}
+    for ck in sorted(tinfo["conditional_inputs"] - union_inputs):
+        err(f"[模板] templates/{tpl_name}.md: 条件引用的 envelope.inputs.{ck} 未在任何消费该模板的工作流 inputs 中声明")
 
 # ---------- 5 字段覆盖 ----------
 covered: set[str] = set()

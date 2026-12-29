@@ -15,6 +15,7 @@
 | `defaults` | 否 | 阈值与窗口等可调参数，用户可覆盖 |
 | `steps` | 是 | 步骤数组，类型见 `core/orchestrator.md` |
 | `render` | 是 | `templates/` 下的模板名（不含扩展名） |
+| `runtime_blocks` | 否 | 运行时注入的契约块列表（如 `alert`、`decision_log`），须在 `contracts/famas.contract.json` 中标明 `runtime_supplied: true` |
 | `scheduler` | 否 | 仅监控型工作流使用，指向 `triggers/rules.yaml` |
 | `notes` | 否 | 设计说明与 v1 对应关系 |
 
@@ -50,8 +51,9 @@
 7. 阈值类参数一律放 `defaults`，便于用户覆盖，不硬编码在条件表达式里
 8. 条件表达式只允许简单比较与逻辑组合，不执行任意代码
 9. `devils_advocate` 若在 DAG 中出现，必须在 `synthesis` 之前；含 `synthesis` 的判断型工作流应前置反证引擎，纯计算型可只走事实层
-10. 判断层工作流的 `render` 必须能呈现四段式与置信度上限
+10. 判断层工作流（`category: judgment`）必须产出 `counter_evidence` 与 `synthesis`，其 `render` 模板必须同时呈现四段式字段（`synthesis.hypothesis`、`synthesis.evidence_refs`、`synthesis.counter_evidence`、`synthesis.invalidation_conditions`）与置信度上限（`counter_evidence.confidence_cap`）
 11. `include` 展开时，被调用工作流的 `synthesis` 与 `render` 自动跳过（见 `core/orchestrator.md` 第 10 条），保证全 DAG 至多一个综合层
+12. **逐工作流模板绑定**：工作流展开 `include` 后的产出契约块（能力 `outputs` 并上显式声明的 `runtime_blocks`）必须覆盖其 `render` 模板中全部无条件引用的契约块；模板中无条件引用的 `envelope.inputs.<key>` 必须在该工作流的 `inputs` 中声明（详见 `templates/_render.md`）
 
 ## 临时拼装
 
