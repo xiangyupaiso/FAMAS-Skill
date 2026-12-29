@@ -14,9 +14,9 @@ FAMAS v2.0 一致性校验器
   3 模板        模板占位符 → 契约字段；envelope 引用 → 契约/工作流 inputs
   4 编排        include 展开（含 synthesis 抑制）、环检测、判断层顺序、render 存在
   5 覆盖        能力所需语义字段的 provider 覆盖（assumption-driven 允许豁免）
-  6 文档        markdown 相对链接、固定免责声明、版本号一致性、工作流清单与计数
+  6 文档        markdown 相对链接、中英文免责声明、动态版本号与 README 数量一致性
   7 合规闸      禁止词表能拦截越界样例且不误杀合规样例
-  8 一致性补强  工作流版本、provider 声明自洽、规则锚点、输出闸语法、覆盖表统计、路由参数一致性
+  8 一致性补强  工作流版本、provider 与 mcp.json 声明自洽、规则锚点、输出闸自检、覆盖表统计
   9 单一入口    根 SKILL.md 存在且平台无关、三平台目录已删、双语 README 声明兼容
  10 同步防漂移  data/providers/*.yaml 与 mcp.json 对齐、token 占位符规范、SETUP.md 宿主列表、PyYAML 依赖说明
 
@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import ast
 import glob
+import importlib.util
 import json
 import os
 import re
@@ -93,6 +94,14 @@ DISCLAIMER = (
     "本报告仅作信息整理与适配度分析，不构成投资建议。"
     "基金过往业绩不预示未来表现。市场有风险，投资需谨慎。"
 )
+DISCLAIMER_EN = (
+    "This report is for information structuring and suitability analysis only and does not constitute investment advice. "
+    "Past performance does not predict future results. Markets carry risk; invest with care."
+)
+words = [
+    l.strip() for l in Path("policies/forbidden-words.txt").read_text(encoding="utf-8").splitlines()
+    if l.strip() and not l.strip().startswith("#")
+]
 
 # ---------- 2 引用 ----------
 produced = set()
@@ -499,28 +508,90 @@ for f in sorted(assumption_driven):
         err(f"[覆盖] 假设驱动字段 {f} 缺少能力侧的 assumptions 处理说明")
 
 # ---------- 6 文档 ----------
-for doc in ["README.md", "MIGRATION.md", "SETUP.md", "core/SKILL.md",
-            "workflows/_schema.md", "judgment/README.md"]:
+for doc in [
+    "README.md", "README.en.md", "SKILL.md", "AGENTS.md",
+    "MIGRATION.md", "SETUP.md", "core/SKILL.md",
+    "workflows/_schema.md", "judgment/README.md",
+]:
     txt = Path(doc).read_text(encoding="utf-8")
     for link in re.findall(r"\[[^\]]*\]\(([^)#]+\.(?:md|json|yaml|txt))\)", txt):
+        if link.startswith(("http://", "https://")):
+            continue
         target = Path(os.path.normpath(os.path.join(os.path.dirname(doc), link)))
         if not target.exists() and not Path(link).exists():
             err(f"[文档] {doc} 断链 -> {link}")
-for doc in ["policies/compliance.md", "README.md", "AGENTS.md", "core/SKILL.md"]:
+for doc in ["policies/compliance.md", "README.md", "AGENTS.md", "core/SKILL.md", "SKILL.md"]:
     if DISCLAIMER not in Path(doc).read_text(encoding="utf-8"):
         err(f"[文档] {doc} 的固定免责声明未逐字一致")
-versions = {
-    "core/SKILL.md": 'version: "2.0.0"',
-    "contracts/famas.contract.json": '"version": "2.0.0"',
-    "core/capability-registry.yaml": 'version: "2.0.0"',
-    "data/semantic-fields.yaml": 'version: "2.0.0"',
-    "triggers/rules.yaml": 'version: "2.0.0"',
-    "judgment/lenses.yaml": 'version: "2.0.0"',
-    "judgment/veto-rules.yaml": 'version: "2.0.0"',
+if DISCLAIMER_EN not in Path("README.en.md").read_text(encoding="utf-8"):
+    err("[文档] README.en.md 的英文固定免责声明未逐字一致")
+
+core_ver_match = re.search(r'^version:\s*"([0-9.]+)"', Path("core/SKILL.md").read_text(encoding="utf-8"), re.M)
+expected_ver = core_ver_match.group(1) if core_ver_match else None
+if expected_ver:
+    expected_minor = ".".join(expected_ver.split(".")[:2])
+    versions = {
+        "core/SKILL.md": f'version: "{expected_ver}"',
+        "SKILL.md": f'version: "{expected_ver}"',
+        "contracts/famas.contract.json": f'"version": "{expected_ver}"',
+        "core/capability-registry.yaml": f'version: "{expected_ver}"',
+        "data/semantic-fields.yaml": f'version: "{expected_ver}"',
+        "triggers/rules.yaml": f'version: "{expected_ver}"',
+        "judgment/lenses.yaml": f'version: "{expected_ver}"',
+        "judgment/veto-rules.yaml": f'version: "{expected_ver}"',
+        "AGENTS.md": f"v{expected_ver}",
+    }
+    for p, needle in versions.items():
+        if needle not in Path(p).read_text(encoding="utf-8"):
+            err(f"[文档] {p} 版本号未同步到 {expected_ver}")
+    mcp_cfg = parsed.get("mcp.json")
+    if not isinstance(mcp_cfg, dict) or str(mcp_cfg.get("_version", "")) != expected_ver:
+        err(f"[文档] mcp.json _version 未同步到 {expected_ver}")
+    release_badge_re = re.compile(
+        rf"release-v(?:{re.escape(expected_ver)}|{re.escape(expected_minor)})-"
+    )
+    for doc in ("README.md", "README.en.md"):
+        if not release_badge_re.search(Path(doc).read_text(encoding="utf-8")):
+            err(f"[文档] {doc} 的 release badge 版本未同步到 v{expected_minor} / v{expected_ver}")
+else:
+    err("[文档] core/SKILL.md 未声明 version")
+
+provider_files = sorted(glob.glob("data/providers/*.yaml"))
+doc_count_checks = {
+    "README.md": [
+        ("工作流(badge)", r"workflows-(\d+)-", len(workflows)),
+        ("工作流(副标题)", r"(\d+)\s*条自由组合的工作流", len(workflows)),
+        ("工作流(对比表)", r"\*\*(\d+)\s*条声明式 YAML\*\*", len(workflows)),
+        ("工作流(标题)", r"^##\s+(\d+)\s*条工作流", len(workflows)),
+        ("工作流(统计)", r"(\d+)\s*工作流", len(workflows)),
+        ("工作流(目录)", r"workflows/\s+#\s*(\d+)\s*条声明式 YAML", len(workflows)),
+        ("能力", r"(\d+)\s*能力", len(cap_ids)),
+        ("语义字段(正文)", r"(\d+)\s*个语义字段", len(fields_def)),
+        ("语义字段(统计)", r"(\d+)\s*语义字段", len(fields_def)),
+        ("契约块", r"(\d+)\s*契约块", len(blocks)),
+        ("模板(统计)", r"(\d+)\s*模板", len(templates)),
+        ("模板(目录)", r"templates/\s+#\s*(\d+)\s*个渲染模板", len(templates)),
+        ("provider(统计)", r"(\d+)\s*provider", len(provider_files)),
+        ("provider(目录)", r"providers/（(\d+)\s*家）", len(provider_files)),
+        ("禁止词", r"(\d+)\s*禁止词", len(words)),
+    ],
+    "README.en.md": [
+        ("workflows(badge)", r"workflows-(\d+)-", len(workflows)),
+        ("workflows(tagline)", r"(\d+)\s*composable workflows", len(workflows)),
+        ("workflows(table)", r"\*\*(\d+)\s*declarative YAMLs\*\*", len(workflows)),
+        ("workflows(heading)", r"^##\s+(\d+)\s*workflows", len(workflows)),
+        ("workflows(summary)", r"(\d+)\s*workflows", len(workflows)),
+        ("workflows(layout)", r"workflows/\s+#\s*(\d+)\s*declarative YAMLs", len(workflows)),
+        ("capabilities", r"(\d+)\s*capabilities", len(cap_ids)),
+        ("semantic fields", r"(\d+)\s*semantic fields", len(fields_def)),
+        ("contract blocks", r"(\d+)\s*contract blocks", len(blocks)),
+        ("templates(summary)", r"(\d+)\s*templates", len(templates)),
+        ("templates(layout)", r"templates/\s+#\s*(\d+)\s*render-only templates", len(templates)),
+        ("providers(summary)", r"(\d+)\s*providers", len(provider_files)),
+        ("providers(layout)", r"providers/\s*\((\d+)\)", len(provider_files)),
+        ("forbidden terms", r"(\d+)\s*forbidden terms", len(words)),
+    ],
 }
-for p, needle in versions.items():
-    if needle not in Path(p).read_text(encoding="utf-8"):
-        err(f"[文档] {p} 版本号未同步到 2.0.0")
 lenses_doc = parsed.get("judgment/lenses.yaml") or {}
 lenses_map = lenses_doc.get("lenses") if isinstance(lenses_doc, dict) else None
 valid_lenses = set(lenses_map.keys()) if isinstance(lenses_map, dict) else set()
@@ -634,12 +705,18 @@ else:
         err(f"[文档] core/router.md 缺少工作流: {missing_router}")
     if extra_router:
         err(f"[文档] core/router.md 包含不存在的工作流: {extra_router}")
+for doc, checks in doc_count_checks.items():
+    dtxt = Path(doc).read_text(encoding="utf-8")
+    for label, pattern, expected_count in checks:
+        matches = re.findall(pattern, dtxt, re.M)
+        if not matches:
+            err(f"[文档] {doc} 缺少 {label} 数量声明")
+            continue
+        for m in matches:
+            if int(m) != expected_count:
+                err(f"[文档] {doc} 声明的 {label} 数量 {m} != 实际 {expected_count}")
 
 # ---------- 7 合规闸 ----------
-words = [
-    l.strip() for l in Path("policies/forbidden-words.txt").read_text(encoding="utf-8").splitlines()
-    if l.strip() and not l.strip().startswith("#")
-]
 violating = "综合来看该基金值得入手，建议加仓，优先关注，目标价 XX，稳赚无风险收益。"
 compliant = "该基金对稳健型投资者的适配度为中等，需关注规模变化与经理任职状态。"
 hits_bad = [w for w in words if w in violating]
@@ -652,18 +729,21 @@ if len(words) < 20:
     err("[合规闸] 禁止词表条目过少，疑似文件解析错误")
 
 # ---------- 8 一致性补强（2026-11-07 真实 MCP 首跑 / 补测） ----------
-core_ver = re.search(r'version:\s*"([0-9.]+)"', Path("core/SKILL.md").read_text(encoding="utf-8"))
-if core_ver:
+if expected_ver:
     for wid, d in workflows.items():
-        if str(d.get("version", "")) != core_ver.group(1):
-            err(f"[一致性] 工作流 {wid} 版本 {d.get('version')} 与 core/SKILL.md {core_ver.group(1)} 不一致")
-else:
-    err("[一致性] core/SKILL.md 未声明 version")
+        if str(d.get("version", "")) != expected_ver:
+            err(f"[一致性] 工作流 {wid} 版本 {d.get('version')} 与 core/SKILL.md {expected_ver} 不一致")
 
-for p in sorted(glob.glob("data/providers/*.yaml")):
+provider_ids: set[str] = set()
+for p in provider_files:
     d = parsed.get(rel(p)) or {}
     if not isinstance(d, dict):
         continue
+    pid = d.get("id")
+    if not pid:
+        err(f"[一致性] provider {rel(p)} 缺少 id")
+    else:
+        provider_ids.add(str(pid))
     cov_set = set(d.get("coverage", []) or [])
     gaps_set = set(d.get("known_gaps", []) or [])
     overlap = cov_set & gaps_set
@@ -702,6 +782,23 @@ for p in sorted(glob.glob("data/providers/*.yaml")):
             err(f"[一致性] provider {rel(p)} 的 not_applicable 与 coverage 冲突: {sorted(na_set & cov_set)}")
         if na_set & gaps_set:
             err(f"[一致性] provider {rel(p)} 的 not_applicable 与 known_gaps 冲突: {sorted(na_set & gaps_set)}")
+
+mcp_cfg = parsed.get("mcp.json")
+if not isinstance(mcp_cfg, dict):
+    err("[一致性] 缺少或无法解析 mcp.json")
+else:
+    mcp_servers = set((mcp_cfg.get("mcpServers") or {}).keys())
+    mcp_optional = set(mcp_cfg.get("_optional_providers") or [])
+    dup_providers = sorted(mcp_servers & mcp_optional)
+    if dup_providers:
+        err(f"[一致性] mcp.json 中 mcpServers 与 _optional_providers 重复声明: {dup_providers}")
+    mcp_all = mcp_servers | mcp_optional
+    missing_in_mcp = sorted(provider_ids - mcp_all)
+    if missing_in_mcp:
+        err(f"[一致性] data/providers/ 中存在未在 mcp.json 登记的 provider: {missing_in_mcp}")
+    extra_in_mcp = sorted(mcp_all - provider_ids)
+    if extra_in_mcp:
+        err(f"[一致性] mcp.json 声明了未在 data/providers/ 定义的 provider: {extra_in_mcp}")
 
 rule_anchors = {
     "judgment/veto-rules.yaml": ["cross_document_recall", "benchmark_version_change"],
@@ -760,6 +857,21 @@ else:
         ast.parse(gate.read_text(encoding="utf-8"))
     except SyntaxError as e:
         err(f"[一致性] 输出闸语法错误: {e}")
+    else:
+        try:
+            spec = importlib.util.spec_from_file_location("famas_check_report", gate)
+            if spec is None or spec.loader is None:
+                err("[一致性] 无法加载输出闸 tools/check_report.py")
+            else:
+                gate_mod = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(gate_mod)
+                if not callable(getattr(gate_mod, "self_test", None)) or not callable(getattr(gate_mod, "forbidden_words", None)):
+                    err("[一致性] 输出闸缺少 self_test() 或 forbidden_words()")
+                else:
+                    for problem in gate_mod.self_test(gate_mod.forbidden_words()):
+                        err(f"[一致性] 输出闸自检失败: {problem}")
+        except Exception as e:  # noqa: BLE001
+            err(f"[一致性] 输出闸自检异常: {type(e).__name__}: {e}")
 
 probe_providers: dict[str, list[tuple[str, dict]]] = {}
 for p in sorted(glob.glob("data/providers/*.yaml")):

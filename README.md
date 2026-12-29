@@ -8,7 +8,7 @@
 ![license](https://img.shields.io/badge/license-MIT-green.svg)
 ![workflows](https://img.shields.io/badge/workflows-24-2f6da8.svg)
 ![MCP](https://img.shields.io/badge/MCP-ready-blue.svg)
-![validation](https://img.shields.io/badge/checks-0%20errors-brightgreen.svg)
+[![validation](https://github.com/xiangyupaiso/FAMAS-Skill/actions/workflows/validate.yml/badge.svg)](https://github.com/xiangyupaiso/FAMAS-Skill/actions/workflows/validate.yml)
 
 **一个 Core · 24 条自由组合的工作流 · 登录一次数据源，之后自动调用**
 
@@ -182,7 +182,7 @@ python3 tools/check_report.py                        # 输出闸：runs/ 下每�
 python3 tools/check_report.py --path <PATH> --strict # 指定文件或目录，并将警告视为失败
 ```
 
-两个检查器常规与严格模式均 **0 错误 0 警告**（24 工作流 / 11 能力 / 38 语义字段 / 13 契约块 / 7 模板 / 11 provider / 27 禁止词）。负向测试注入缺陷可稳定抓到并以退出码 1 失败。
+两个检查器常规与严格模式均 **0 错误 0 警告**（24 工作流 / 11 能力 / 38 语义字段 / 13 契约块 / 7 模板 / 11 provider / 28 禁止词）。负向测试注入缺陷可稳定抓到并以退出码 1 失败。
 
 **仍受外部条件限制**：目标基金定期报告 §4.4 章节全文、第二个已授权数据源（真多源交叉校验）、机构研报全文与关键假设表、决策日志落盘（需用户授权）。这些不会被估算值填补，只会显式降级并列入 `missing_fields`。
 
