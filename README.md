@@ -8,7 +8,7 @@
 ![license](https://img.shields.io/badge/license-MIT-green.svg)
 ![workflows](https://img.shields.io/badge/workflows-24-2f6da8.svg)
 ![MCP](https://img.shields.io/badge/MCP-ready-blue.svg)
-![validation](https://img.shields.io/badge/checks-0%20errors-brightgreen.svg)
+[![validation](https://github.com/xiangyupaiso/FAMAS-Skill/actions/workflows/validate.yml/badge.svg)](https://github.com/xiangyupaiso/FAMAS-Skill/actions/workflows/validate.yml)
 
 **一个 Core · 24 条自由组合的工作流 · 登录一次数据源，之后自动调用**
 
@@ -140,12 +140,12 @@ flowchart LR
 |---|---:|---|
 | `core` | 4 | 单基金深度、全市场筛选、组合诊断、监控告警 |
 | `lifecycle` | 4 | 适配性检查、**换基金替换评估**、目标反推配置、定期复查 |
-| `events` | 4 | 季报持仓变动、**定期报告深度阅读**、告警→重评估闭环、公司行动 / 经理变更影响 |
-| `research` | 4 | A/C 份额与 ETF 联接成本临界点、伪分散穿透、运气还是能力、管理人集中度 |
+| `events` | 5 | 季报持仓变动、**定期报告深度阅读**、告警→重评估闭环、公司行动影响、经理变更影响 |
+| `research` | 6 | A/C 份额与 ETF 联接成本临界点、伪分散穿透、运气还是能力、管理人集中度、**管理人叙事漂移**、**招募书条款一致性核对** |
 | `data-quality` | 2 | 多源交叉校验、结论溯源审计 |
 | `judgment` | 3 | 结论压力测试、季度校准、机构观点核对 |
 
-另有 3 条深度研究场景覆盖**管理人叙事漂移**、**招募书条款一致性核对**与**跨期报告对照**。告警→重评估闭环把 v1 断掉的「只报警不复盘」链路接上了。
+跨期对照通过 `events/periodic_report_deep_read` 与 `research/manager_narrative_drift` 的 `compare_periods` 参数支持，不单独设工作流。告警→重评估闭环把 v1 断掉的「只报警不复盘」链路接上了。
 
 ---
 
@@ -156,7 +156,7 @@ flowchart LR
 1. **四段式判断**：核心假设 → 支持证据 → 反证 → 失效条件。缺第 3 或第 4 段，判为不合格输出、退回重做。
 2. **反证引擎**：六类模式（口径 / 归因 / 时间 / 结构 / 替代解释 / 来源身份），输出 `confidence_cap` 限制结论强度。
 3. **决策日志**：季度校准把误差归到数据 / 口径 / 框架三层；默认不落盘，需用户授权且仅本地。
-4. **视角切换**：`fund_manager` / `FOF` / `risk` / `channel_advisor` 等 lens 换框架不改数字。
+4. **视角切换**：`retail`（默认）/ `fund_manager` / `fof` / `risk` / `advisor` 等 lens 换框架不改数字。
 
 **越敢下结论，越依赖输出前那道闸**：`weak` / `invalid` 下禁止输出星级与适配度分档。
 
@@ -175,12 +175,14 @@ flowchart LR
 首跑结论强度为 `weak`（目标文档章节未命中 + 跨文档误召回风险 + 基准版本未核对 + 多处口径冲突），**按框架未输出星级与适配度分档**——这是判断层按预期生效，不是链路失败。
 
 ```bash
-python tools/validate.py            # 9 组结构检查
-python tools/validate.py --strict   # 警告也视为失败
-python tools/check_report.py        # 输出闸：runs/ 下每份报告交付前扫描
+pip install -r requirements.txt                      # 安装依赖 PyYAML（或 pip install pyyaml）
+python3 tools/validate.py                            # 10 组结构与文档同步检查
+python3 tools/validate.py --strict                   # 警告也视为失败
+python3 tools/check_report.py                        # 输出闸：runs/ 下每份报告交付前扫描
+python3 tools/check_report.py --path <PATH> --strict # 指定文件或目录，并将警告视为失败
 ```
 
-两个检查器常规与严格模式均 **0 错误 0 警告**（87 文件 / 24 工作流 / 11 能力 / 38 语义字段 / 13 契约块 / 7 模板 / 11 provider / 27 禁止词）。负向测试注入缺陷可稳定抓到并以退出码 1 失败。
+两个检查器常规与严格模式均 **0 错误 0 警告**（24 工作流 / 11 能力 / 38 语义字段 / 13 契约块 / 8 模板 / 11 provider / 28 禁止词）。负向测试注入缺陷可稳定抓到并以退出码 1 失败。
 
 **仍受外部条件限制**：目标基金定期报告 §4.4 章节全文、第二个已授权数据源（真多源交叉校验）、机构研报全文与关键假设表、决策日志落盘（需用户授权）。这些不会被估算值填补，只会显式降级并列入 `missing_fields`。
 
@@ -196,14 +198,15 @@ FAMAS-Skill-v2.0/
 ├── judgment/                # 四段式框架 / 反证 / 决策日志 / 校准 / lens / 否决项
 ├── workflows/               # 24 条声明式 YAML（6 个分类）
 ├── contracts/               # 单一字段契约
-├── templates/               # 7 个渲染模板
+├── templates/               # 8 个渲染模板
 ├── policies/                # 合规唯一定义 + 可信度分级 + 禁止词唯一事实源
 ├── triggers/                # 监控阈值规则（不是 Agent）
 ├── data/                    # gateway + 语义字段字典 + providers/（11 家）
-├── tools/                   # validate.py（9 组）+ check_report.py（输出闸）
+├── tools/                   # validate.py（10 组）+ check_report.py（输出闸）
 ├── runs/                    # 一次性真实数据运行产物，不参与路由
 ├── SETUP.md                 # MCP 登录引导
 ├── mcp.json                 # 配置结构模板，全是 ${...} 占位符
+├── requirements.txt         # 校验工具依赖（PyYAML）
 ├── MIGRATION.md             # v1 → v2.0 完整映射与回退说明
 ├── README.en.md             # English version
 ├── AGENTS.md / .gitignore / LICENSE

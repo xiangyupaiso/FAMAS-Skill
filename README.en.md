@@ -8,7 +8,7 @@
 ![license](https://img.shields.io/badge/license-MIT-green.svg)
 ![workflows](https://img.shields.io/badge/workflows-24-2f6da8.svg)
 ![MCP](https://img.shields.io/badge/MCP-ready-blue.svg)
-![validation](https://img.shields.io/badge/checks-0%20errors-brightgreen.svg)
+[![validation](https://github.com/xiangyupaiso/FAMAS-Skill/actions/workflows/validate.yml/badge.svg)](https://github.com/xiangyupaiso/FAMAS-Skill/actions/workflows/validate.yml)
 
 **One core · 24 composable workflows · Sign in to your data source once, then let it run**
 
@@ -140,12 +140,12 @@ The mapping **lives only in the session** and is never written back to the repo.
 |---|---:|---|
 | `core` | 4 | Single-fund deep dive, universe screening, portfolio diagnosis, monitoring |
 | `lifecycle` | 4 | Suitability check, **fund replacement**, goal back-solving, periodic review |
-| `events` | 4 | Quarterly holdings shift, **periodic report deep read**, alert → re-assessment loop, corporate actions / manager changes |
-| `research` | 4 | A/C share-class & ETF feeder cost breakeven, pseudo-diversification look-through, skill vs luck, sponsor concentration |
+| `events` | 5 | Quarterly holdings shift, **periodic report deep read**, alert → re-assessment loop, corporate action impact, manager change impact |
+| `research` | 6 | A/C share-class & ETF feeder cost breakeven, pseudo-diversification look-through, skill vs luck, sponsor concentration, **manager narrative drift**, **prospectus clause consistency** |
 | `data-quality` | 2 | Cross-source verification, conclusion provenance audit |
 | `judgment` | 3 | Thesis stress test, quarterly calibration, institutional evidence check |
 
-Three further research workflows cover **manager narrative drift**, **prospectus clause consistency** and **cross-period report comparison**. The alert → re-assessment loop closes the v1 gap where alerts were raised but never revisited.
+Cross-period comparison is supported via the `compare_periods` parameter in `events/periodic_report_deep_read` and `research/manager_narrative_drift`, rather than as a separate workflow. The alert → re-assessment loop closes the v1 gap where alerts were raised but never revisited.
 
 ---
 
@@ -156,7 +156,7 @@ Not from stuffing sell-side research into the prompt. A skill is prompting, not 
 1. **Four-part judgement**: hypothesis → evidence → counter-evidence → invalidation conditions. Missing part 3 or 4 makes the output invalid and sends it back.
 2. **Devil's advocate**: six modes (calibre / attribution / time / structure / alternative explanation / source identity), emitting a `confidence_cap`.
 3. **Decision log**: quarterly calibration attributes error to data, calibre or framework; off disk by default, local and opt-in only.
-4. **Lenses**: `fund_manager` / `FOF` / `risk` / `channel_advisor` switch the frame, never the numbers.
+4. **Lenses**: `retail` (default) / `fund_manager` / `fof` / `risk` / `advisor` switch the frame, never the numbers.
 
 **The bolder the conclusion, the more it depends on the output gate**: `weak` and `invalid` forbid star ratings and suitability tiers entirely.
 
@@ -175,12 +175,14 @@ A real end-to-end run was completed with **Wind Alice (Wind financial data)** au
 The run produced `confidence_cap = weak` (target-document section not retrieved, cross-document recall risk, unverified benchmark version, several calibre conflicts). **No star rating or suitability tier was emitted** — the judgement layer working as designed, not a broken pipeline.
 
 ```bash
-python tools/validate.py            # 9 structural check groups
-python tools/validate.py --strict   # warnings are failures
-python tools/check_report.py        # output gate for every report under runs/
+pip install -r requirements.txt                      # Install PyYAML dependency (or pip install pyyaml)
+python3 tools/validate.py                            # 10 structural & onboarding sync check groups
+python3 tools/validate.py --strict                   # warnings are failures
+python3 tools/check_report.py                        # output gate for every report under runs/
+python3 tools/check_report.py --path <PATH> --strict # scan a specific file/dir and treat warnings as failures
 ```
 
-Both checkers pass in normal and strict mode with **0 errors, 0 warnings** (87 files / 24 workflows / 11 capabilities / 38 semantic fields / 13 contract blocks / 7 templates / 11 providers / 27 forbidden terms). Negative tests inject defects and reliably fail with exit code 1.
+Both checkers pass in normal and strict mode with **0 errors, 0 warnings** (24 workflows / 11 capabilities / 38 semantic fields / 13 contract blocks / 8 templates / 11 providers / 28 forbidden terms). Negative tests inject defects and reliably fail with exit code 1.
 
 **Still bounded by external conditions**: full text of the target fund's §4.4 section, a second authorised data source (true cross-source verification), full research reports and assumption tables, and on-disk decision logs (opt-in). None of these are filled with estimates — they degrade explicitly into `missing_fields`.
 
@@ -196,14 +198,15 @@ FAMAS-Skill-v2.0/
 ├── judgment/                # Framework / counter-evidence / decision log / calibration / lenses / vetoes
 ├── workflows/               # 24 declarative YAMLs in 6 categories
 ├── contracts/               # Single field contract
-├── templates/               # 7 render-only templates
+├── templates/               # 8 render-only templates
 ├── policies/                # Compliance, trust grading, forbidden-term source of truth
 ├── triggers/                # Monitoring thresholds (not an agent)
 ├── data/                    # Gateway + semantic field dictionary + providers/ (11)
-├── tools/                   # validate.py (9 groups) + check_report.py (output gate)
+├── tools/                   # validate.py (10 groups) + check_report.py (output gate)
 ├── runs/                    # One-off real-data artefacts, never used for routing
 ├── SETUP.md                 # MCP authorisation guide
 ├── mcp.json                 # Config structure template, all ${...} placeholders
+├── requirements.txt         # Validator dependency (PyYAML)
 ├── MIGRATION.md             # v1 → v2.0 mapping and rollback
 ├── README.md                # 简体中文
 ├── AGENTS.md / .gitignore / LICENSE
