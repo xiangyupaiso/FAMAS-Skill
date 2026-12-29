@@ -33,6 +33,13 @@ def make_report(
     date_text: str = "2027-01-15",
     missing_text: str = "未取到字段：无",
     conflict_text: str = "来源分歧：无分歧",
+    four_part_text: str = (
+        "- 核心假设：经理能力圈稳定\n"
+        "- 支持证据：近 3 年业绩与季报持仓\n"
+        "- 反证：最薄弱假设为季报持仓滞后；替代解释为行业贝塔\n"
+        "- 失效条件：基金经理离任或规模突破阈值"
+    ),
+    veto_text: str = "- 一票否决项：全部未命中",
     disclaimer: str = DISCLAIMER,
     tail: str = "",
 ) -> str:
@@ -41,6 +48,8 @@ def make_report(
         "## 基金分析报告",
         f"- 基金净值与业绩数据（{trust} · {date_text}）",
         body,
+        veto_text,
+        four_part_text,
         f"- {missing_text}",
         f"- {conflict_text}",
         tail,
@@ -114,6 +123,8 @@ def render_template_fixture(
         "synthesis.adaptability": "中",
         "a.fit_level": "中",
         "synthesis.evidence_refs": "来源：Wind Alice · 时点：2027-01-15 · 置信度 L2",
+        "synthesis.counter_evidence": "最薄弱假设：季报持仓可代表当前敞口；替代解释：超额部分来自板块行情",
+        "synthesis.veto_checks": "已触发：liquidation_line" if veto_triggered else "全部未命中（已逐项核对）",
         "fund_profile.benchmark": "沪深300指数收益率×80%+中债综合指数收益率×20%（benchmark_version 生效日 2026-06-01 已核对）",
     }
     for key, val in replacements.items():
@@ -181,6 +192,8 @@ class TestCheckReportRules(unittest.TestCase):
         html = (
             "<html><body>\n"
             "<p>基金业绩来源：Wind Alice · 置信度 L2 · 2027-01-15</p>\n"
+            "<p>一票否决项：全部未命中</p>\n"
+            "<p>核心假设：稳定 · 支持证据：季报 · 反证：none_found_and_why · 失效条件：经理变更</p>\n"
             "<p>missing_fields: 无 · source_conflicts: 无分歧</p>\n"
             "<h3>合规闸</h3>\n"
             "<p>C1 禁止词扫描 0 命中 · C3 无推荐措辞</p>\n"

@@ -56,6 +56,7 @@
 - 核心假设：{{ synthesis.hypothesis }}
 - 支持证据：{{ synthesis.evidence_refs }}
 - 反证：{{ synthesis.counter_evidence }}
+- 一票否决项检查：{{ synthesis.veto_checks }}
 - 失效条件：{{ synthesis.invalidation_conditions }}
 
 ### 六、数据缺口与来源分歧

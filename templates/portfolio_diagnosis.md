@@ -52,6 +52,7 @@
 - 支持证据：{{ synthesis.evidence_refs }}
 - 反证：{{ synthesis.counter_evidence }}
 - 置信度上限：{{ counter_evidence.confidence_cap }}
+- 一票否决项检查：{{ synthesis.veto_checks }}
 - 失效条件：{{ synthesis.invalidation_conditions }}
 
 ### 七、数据缺口与来源分歧

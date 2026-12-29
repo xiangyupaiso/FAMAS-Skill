@@ -47,6 +47,7 @@
 - 最薄弱假设与反证：{{ counter_evidence.weakest_assumptions }} / {{ counter_evidence.counter_signals }}
 - 替代解释：{{ counter_evidence.alternative_explanations }}
 - 置信度上限：{{ counter_evidence.confidence_cap }}
+- 一票否决项检查：{{ synthesis.veto_checks }}
 - 核心假设：{{ synthesis.hypothesis }}
 - 支持证据：{{ synthesis.evidence_refs }}
 - 失效条件：{{ synthesis.invalidation_conditions }}
