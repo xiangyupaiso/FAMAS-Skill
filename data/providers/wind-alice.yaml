@@ -35,6 +35,8 @@ capability_hints:
   - fund_screening
   - manager_data
   - announcement_feed
+  - macro_data
+  - news_announcements
 
 coverage:
   - fund_basic
@@ -49,6 +51,9 @@ coverage:
   - scale_history
   - fund_universe
   - manager_roster
+  - macro_rates
+  - policy_text
+  - research_reports
   - dividend_history
   - periodic_report_full
   - portfolio_report
@@ -56,7 +61,6 @@ coverage:
   - report_holder_changes
   - report_fee_detail
   - prospectus_terms
-  - corporate_actions
 
 # 2026-11-07 补测结论：净值序列（场外基金走业绩接口的净值族，不是 K 线接口）、
 # 全市场筛选、基金公司档案、宏观 EDB「仅搜索/仅提数」通道均已实测可用。
@@ -72,21 +76,35 @@ partial_coverage_notes:
   manager_roster: "返回多位经理姓名但只有一个任职日期，无法对应到人"
   fee_schedule: "管理费/托管费可得，销售服务费与申赎费档位未取到"
   fund_classification: "仅一级分类，风格属性为空"
+  scale_history: "仅取到 2026Q3 资产净值与份额，历史序列未取"
   portfolio_report: "章节标题可见，报告内原始行业分类不可得"
+  financial_statements: "仅结构化接口提供 2026H1 与 2025 年报利润与费用，季报财务指标数值片段不可得"
+  report_holder_changes: "仅季报原文份额总额可得，机构占比变化不可得"
   dividend_history: "分红总额返回 null，无法区分无分红与无数据"
   macro_rates: "EDB 通道可用但本账号缺利率类指标权限，属账号授权范围问题，非工具不支持"
   research_reports: "新闻检索可得研报观点片段，非研报全文；second_hand，需核实原文"
   policy_text: "新闻为媒体转述，非政策原文；需另取监管一手发布"
 
 known_gaps:
-  - manager_commentary
-  - narrative_history
-  - material_events
   - holder_structure
+  - peer_nav
   - turnover_history
-  - trading_costs
+  - etf_linkage
+  - manager_history
+  - manager_performance
+  - macro_fx
+  - style_index
   - assumption_tables
+  - corporate_actions
+  - manager_commentary
+  - material_events
+  - narrative_history
 known_gaps_note: "manager_commentary / manager_outlook / narrative_history 在目标文档（005827.OF 2026Q3 / 2026H1）中未命中；其他基金同名章节可被检索到但一律 rejected_cross_document。见 capabilities/periodic_report_reader.md"
+
+not_applicable:
+  trading_costs: "assumption-driven 字段，不从 provider 取数，按 C7 不输出估算（见 data/gateway.md）"
+  portfolio_input: "用户输入字段，非外部数据源取数"
+  auditor_opinion: "本次实测对象为季报，按披露规则不推定存在"
 
 tool_names: "runtime-discovered via tools/list"
 endpoint: "见宿主连接器配置，本文件不内置端点"

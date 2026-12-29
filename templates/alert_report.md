@@ -4,12 +4,14 @@
 
 ### 数据说明
 - 本次巡检数据时点：{{ provenance(alert.observed_value) }}
-- 上次 / 下次巡检：{{ envelope.inputs.last_check }} / {{ envelope.inputs.next_check }}
+- 基金档案来源：{{ provenance(fund_profile.fund_basic) }} · 净值窗口：{{ performance_metrics.window }}
+- 上次 / 下次巡检：{{ envelope.last_check }} / {{ envelope.next_check }}
 
 ### 核心风险提示（前置）
 - 预警描述的是**已观测到的事实与触发条件**，不是操作建议
 - 季报类指标为季末快照，公告类以发布日为准
 - 高优先级预警将自动触发 `events/alert_reassessment` 进行影响重评估
+- {{ synthesis.key_risks }}
 
 ### 一、巡检概览
 - 监控基金数：{{ envelope.inputs.watchlist | count }}
@@ -27,9 +29,10 @@
 {% endfor %}
 {% endfor %}
 
-### 二、闭环动作
-- 已触发的重评估工作流：{{ envelope.inputs.reassessment_refs }}
-- 未触发原因（如有）：{{ envelope.inputs.skipped_reason }}
+### 二、闭环动作与风险汇总
+- 已触发的重评估工作流：{{ envelope.reassessment_refs }}
+- 未触发原因（如有）：{{ envelope.skipped_reason }}
+- 需持续关注的失效条件：{{ synthesis.invalidation_conditions }}
 
 ### 三、数据缺口与来源分歧
 - 未取到字段：{{ envelope.missing_fields }}

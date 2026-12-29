@@ -21,7 +21,7 @@
 ## 二、取数链路（六步）
 
 ```
-1 收集请求    汇总本次 DAG 所有能力的 requires，去重
+1 收集请求    汇总本次 DAG 所有能力的 requires 与 optional_requires，去重（optional_requires 缺失时仅记入 missing_fields 提示，不阻断能力核心计算）
 2 选源        按 provider.priority 与字段 trust_min 过滤；未连接/未授权/scope 不足的源剔除
 3 探测        对候选源调用 tools/list，取得本次会话真实可用的工具清单
 4 映射        按受控词表（data/semantic-fields.yaml#capability_vocabulary）对齐的 provider_hints / capability_hints 与工具描述，生成 语义字段 -> 工具名 + 参数 的临时映射表
@@ -42,10 +42,11 @@
 ```
 
 - 能力注册表的 `trust_min` 与字段的 `trust_min` **取更严者**
-- 未通过过滤的字段 → 写入 `missing_fields`，依赖它的计算跳过
+- 未通过过滤的字段 → 写入 `missing_fields`，依赖它的计算跳过（`optional_requires` 缺失时仅记入 `missing_fields` 提示，不阻断能力核心计算）
 - 不允许为了满足字段而降低可信度等级
 - **混合可信度 provider**（2026-11-07 首跑新增）：同一连接器可同时提供一手披露文件与结构化接口。若 provider 声明了 `trust_by_source_type`，选源时按**字段所走的来源类型**取对应等级，而不是按 `trust` 整体值一刀切。例：公告 / 定期报告 / 招募说明书原文片段走 `disclosure_original: L1`，档案 / 业绩 / 持仓 / 财务等结构化接口走 `structured_api: L2`。否则 `trust_min: L1` 的字段会被一个整体标 L2 的源错误过滤。
 - **假设驱动字段**（`source_type: assumption-driven`，如 `trading_costs`）：不从 provider 取数，允许没有 coverage 声明；由能力单元使用 `assumptions` 默认参数计算，输出标 `estimated: true` 并列入 `missing_fields` 提示，不得伪装成实测数据
+- **用户输入字段**（`source_type: user-input`，如 `portfolio_input`）：来自本次会话的用户输入，不发起外部 MCP 取数，允许没有 provider coverage 声明；遵循双重授权与不落库约束
 
 ---
 

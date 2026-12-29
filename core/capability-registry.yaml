@@ -8,6 +8,8 @@ layers: [fact, judgment, synthesis]
 # inputs 只列必填参数；能力文档中标注为"可选"的入参（如 benchmark_override、
 # compare_codes、dimensions、top_n、fund_strategy、上下文参数）无需逐一登记在此，
 # 由 core/orchestrator.md 的「参数继承 / 上下文透传」规则处理。
+# optional_requires 列可选语义字段：DataGateway 同样汇总去重并尝试取数，
+# 缺失时仅记入 missing_fields 提示，不阻断能力核心计算。
 parameter_policy: "core/orchestrator.md#四"
 
 trust_levels:
@@ -24,6 +26,7 @@ capabilities:
     inputs: [fund_code]
     outputs: [fund_profile]
     requires: [fund_basic, benchmark, fee_schedule, holder_structure, fund_announcements, fund_classification]
+    optional_requires: [corporate_actions, dividend_history]
     trust_min: L1
     cache_ttl: "7d"
     parallel_safe: true
@@ -35,6 +38,7 @@ capabilities:
     inputs: [fund_code, lookback]
     outputs: [performance_metrics]
     requires: [fund_nav_history, index_quotes, holdings, benchmark, turnover_history]
+    optional_requires: [fund_nav, peer_nav]
     trust_min: L2
     cache_ttl: "1d"
     parallel_safe: true
@@ -68,6 +72,7 @@ capabilities:
     inputs: [as_of]
     outputs: [macro_context]
     requires: [macro_rates, macro_fx, style_index, policy_text, research_reports]
+    optional_requires: [assumption_tables]
     trust_min: L2
     cache_ttl: "1d"
     parallel_safe: true
@@ -90,6 +95,7 @@ capabilities:
     inputs: [fund_codes]
     outputs: [relative_compare]
     requires: [fund_nav_history, holdings, fee_schedule, manager_roster]
+    optional_requires: [peer_nav]
     trust_min: L2
     cache_ttl: "1d"
     parallel_safe: true
@@ -100,7 +106,7 @@ capabilities:
     summary: "组合视角：资产配比、集中度、隐性相关性、穿透后真实敞口"
     inputs: [holdings]
     outputs: [portfolio_view]
-    requires: [holdings, fund_classification, fund_nav_history, index_quotes]
+    requires: [portfolio_input, holdings, fund_classification, fund_nav_history, index_quotes]
     trust_min: L2
     cache_ttl: "1d"
     parallel_safe: true
@@ -111,7 +117,7 @@ capabilities:
     summary: "定期报告阅读：季报/中期报告/年报章节摘录、财务报表、审计意见、条款一致性、叙事对照"
     inputs: [fund_code, report_type, report_period]
     outputs: [periodic_report]
-    requires: [periodic_report_full, manager_commentary, portfolio_report, financial_statements, auditor_opinion, report_holder_changes, material_events, report_fee_detail, prospectus_terms, narrative_history, fund_announcements]
+    requires: [periodic_report_full, manager_commentary, portfolio_report, financial_statements, auditor_opinion, report_holder_changes, material_events, report_fee_detail, prospectus_terms, narrative_history, fund_announcements, holdings, fee_schedule]
     trust_min: L1
     cache_ttl: "按披露"
     parallel_safe: true
@@ -120,7 +126,7 @@ capabilities:
   - id: devils_advocate
     layer: judgment
     file: capabilities/devils_advocate.md
-    summary: "反证引擎：五类模式找最薄弱假设、替代解释、失效条件与置信度上限"
+    summary: "反证引擎：六类模式找最薄弱假设、替代解释、失效条件与置信度上限"
     inputs: [upstream_blocks]
     outputs: [counter_evidence]
     requires: []
