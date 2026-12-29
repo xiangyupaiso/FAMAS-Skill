@@ -1,4 +1,4 @@
-name: Validate
+name: Validate FAMAS
 
 on:
   push:
@@ -24,3 +24,6 @@ jobs:
 
       - name: Run report output gate (strict)
         run: python3 tools/check_report.py --strict
+
+      - name: Run unit tests
+        run: python3 -m unittest discover -s tests -v

@@ -189,7 +189,8 @@
   <div class="risk"><b>confidence_cap = weak</b> → 按 <code>judgment/framework.md</code> 禁止输出星级与适配度分档，仅输出需关注的观测指标。</div>
   <h3>数据缺口（<code>missing_fields</code>）</h3>
   <p style="font-size:13.5px"><code>manager_commentary</code> · <code>manager_outlook</code> · <code>narrative_history</code> · <code>portfolio_report.sector_allocation_in_report</code>（原始分类，<code>not_retrievable</code>） · <code>report_holder_changes.institutional_ratio</code> · <code>holder_structure</code> · <code>turnover_history</code> · <code>material_events</code> · <code>auditor_opinion</code>（季报按规则不披露，<code>not_disclosed</code>） · <code>financial_statements</code>（季报按规则不推定存在，<code>not_disclosed</code>；季报主要财务指标数值片段不可达，<code>not_retrievable</code>） · <code>cost_model.subscription_fee</code> / <code>redemption_fee_by_horizon</code> · 港股持仓占比 · 债券与衍生品敞口 · <code>trading_costs</code>（假设驱动，未给参数） · 10 年国债收益率 <code>S0059749</code>（EDB <code>code 1008</code> 指标级无权限）</p>
-  <h3>来源分歧（<code>source_conflicts</code>）</h3>
+  <h3>来源分歧（<code>source_conflicts</code> · 冲突范围：同源内部冲突）</h3>
+  <p style="font-size:13px;color:var(--muted)">注：以下条目均为 Wind Alice 单源不同接口/多次调用或一手文档与结构化接口间分歧（同源内部冲突），非跨源验证。</p>
   <table>
     <tr><th>#</th><th>分歧</th><th>处置</th></tr>
     <tr><td>1</td><td>近 1 年回报：窗口未标明的 -28.578% vs 明确窗口的 -29.1839%</td><td>采用带窗口与样本分母者，另一值列出不静默覆盖</td></tr>
@@ -198,6 +199,13 @@
     <tr><td>4</td><td>「持股集中度 0.3541」标 % 与十大合计 42.6162% 不符</td><td>口径未说明，标 <code>unverified_metric</code>，不入结论</td></tr>
     <tr><td>5</td><td>现任经理 3 人但只返回 1 个任职日期 2018-09-05</td><td>无法对应到人，标 <code>ambiguous</code>，待经理变更公告核对</td></tr>
   </table>
+  <h3>数据质量标记汇总（<code>data_quality_flags</code>）</h3>
+  <ul>
+    <li><code>rejected_cross_document</code>：补测按完整章节标题检索命中的 4 条其他基金 §4.4 片段（招商蓝筹精选、易方达新常态、易方达产业优选、泰信蓝筹精选），已通过 <code>document_title_match</code> 整条剔除。</li>
+    <li><code>unit_mismatch</code>：结构化持有人接口份额总额单位误标为「份」，已按季报原文（L1）修正口径为「万份」。</li>
+    <li><code>unverified_metric</code>：「持股集中度 0.3541」标 <code>%</code> 且无计算口径，与十大重仓合计不符，不进入事实块或结论。</li>
+    <li><code>implausible_value</code>：管理人公司档案接口返回「基金经理数量 75752 个」量级明显异常，不进入事实块或结论。</li>
+  </ul>
   <h3>合规闸</h3>
   <p style="font-size:13.5px">C1 禁止词扫描 0 命中 · C2 风险提示前置 · C3 无 C3 类措辞 · C4 免责声明逐字一致 · C5 事实层无评价性措辞 · C6 数字带来源+时点+口径 · C7 缺口与分歧显式列出 · C8 所引用的券商研报与媒体摘录（财通证券 2026-11-01、证券日报 2026-11-05）已标 <code>opinion_ref</code>、L3、<code>second_hand: true</code> 及来源机构与发布时间，仅作背景证据不作结论 → <code>envelope.compliance_checked = true</code></p>
 </div>

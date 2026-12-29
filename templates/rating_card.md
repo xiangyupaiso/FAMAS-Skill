@@ -16,6 +16,7 @@
 {% endif %}
 
 ### 一、基础档案
+- 来源与时点：{{ provenance(fund_profile.fund_basic) }}
 - 类型 / 份额类别：{{ fund_profile.fund_type }} / {{ fund_profile.share_classes }}
 - 业绩基准：{{ fund_profile.benchmark }}（权重 {{ fund_profile.benchmark_weights }}）
 - 投资范围：{{ fund_profile.investment_scope }}；股票仓位 {{ fund_profile.stock_position_range }}
