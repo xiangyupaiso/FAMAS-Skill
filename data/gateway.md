@@ -36,16 +36,21 @@
 ## 三、选源规则
 
 ```
-候选 = 已连接 && 已授权 && 该字段在 coverage 中 && trust >= field.trust_min && trust >= capability.trust_min
-排序 = trust 升序(L1 优先) -> provider.priority 升序 -> 本次会话已成功调用过的源优先
-执行 = 取首个；失败则按降级路径尝试次优源
+有效门槛 = field.trust_min（若字段未显式标注，则回退至 capability.trust_min）
+源有效等级 = provider.trust_by_source_type[field.expected_source_type]（若声明）else provider.trust
+常规候选 = 已连接 && 已授权 && 该字段在 coverage 中 && 源有效等级 >= 有效门槛
+条件回退 = 当常规候选为空 && field.trust_min == L2 && field.allow_l3_fallback == true 时，允许匹配 L3 源（强制注入 confidence: L3 与 second_hand: true）
+排序 = 源有效等级升序(L1 优先) -> provider.priority 升序 -> 本次会话已成功调用过的源优先
+执行 = 取首个；多源交叉校验时取全部合格候选；失败则按降级路径尝试次优源
 ```
 
-- 能力注册表的 `trust_min` 与字段的 `trust_min` **取更严者**
-- 未通过过滤的字段 → 写入 `missing_fields`，依赖它的计算跳过
-- 不允许为了满足字段而降低可信度等级
-- **混合可信度 provider**（2026-11-07 首跑新增）：同一连接器可同时提供一手披露文件与结构化接口。若 provider 声明了 `trust_by_source_type`，选源时按**字段所走的来源类型**取对应等级，而不是按 `trust` 整体值一刀切。例：公告 / 定期报告 / 招募说明书原文片段走 `disclosure_original: L1`，档案 / 业绩 / 持仓 / 财务等结构化接口走 `structured_api: L2`。否则 `trust_min: L1` 的字段会被一个整体标 L2 的源错误过滤。
-- **假设驱动字段**（`source_type: assumption-driven`，如 `trading_costs`）：不从 provider 取数，允许没有 coverage 声明；由能力单元使用 `assumptions` 默认参数计算，输出标 `estimated: true` 并列入 `missing_fields` 提示，不得伪装成实测数据
+- **能力门控与字段门槛边界**：每个字段的有效门槛优先遵循 `data/semantic-fields.yaml` 中的 `field.trust_min`；`core/capability-registry.yaml` 中的 `capability.trust_min` 仅约束该能力的核心披露输出下限及未标注字段的默认下限，**禁止将能力依赖列表中的显式 L2 辅助字段（如 `fund_profile` 的 `fund_classification`、`cost_model` 的 `turnover_history`、`people` 的 `manager_performance`）静默升级为 L1**。这些辅助字段按 `L2` 正常从已连接 L2 源取数，并在 provenance 中显式标注 `confidence: L2`。
+- 未通过过滤的字段 → 写入 `missing_fields`，依赖它的计算跳过。
+- **条件化 L3 回退（与 `policies/source-trust.md` 第二节对齐）**：默认不允许为了满足字段而降低可信度等级；**仅当全部 L1 与 L2 源均不可用，且字段在 `data/semantic-fields.yaml` 中显式声明 `trust_min: L2` 与 `allow_l3_fallback: true` 时**，才允许回退至 L3 数据源（如 AKShare），并强制注入 `confidence: L3`、`second_hand: true` 与降级提示。全部 `trust_min: L1` 字段（`allow_l3_fallback: false`）与未允许降级的 L2 字段仍严禁降级，缺失时直接写入 `missing_fields`；`L4`（模型记忆）在任何情况下均严禁作为数值来源。
+- **混合可信度 provider**（2026-11-07 首跑新增，全量推广）：同一连接器可同时提供一手披露文件与结构化接口。选源时根据字段的 `expected_source_type` 匹配 provider 的 `trust_by_source_type` 对应等级，而不是按 `trust` 整体值一刀切。例：公告 / 定期报告 / 招募说明书 / 官方政策原文走 `disclosure_original: L1`，档案 / 净值 / 业绩 / 持仓 / 筛选 / 宏观等结构化接口走 `structured_api: L2`，媒体转述与研报摘录走 `second_hand_news: L3`。未实测核验的 L2 数据源在声明 `disclosure_original: L1` 时，运行时仍须受 `document_title_match` 校验与 `rejected_cross_document` 否决项约束，若实际返回非一手摘要须自动降标为 `L2` 或 `L3`。
+- **非外部取数字段隔离**：
+  - **用户输入字段**（`expected_source_type: user_input`，如 `portfolio_input`）：仅来源于本次会话用户输入，豁免外部 provider 覆盖与路由，遵循双重授权、不写入仓库。
+  - **假设驱动字段**（`expected_source_type: assumption-driven`，如 `trading_costs`）：不从 provider 取数，允许没有 coverage 声明；由能力单元使用 `assumptions` 默认参数计算，输出标 `estimated: true` 并列入 `missing_fields` 提示，不得伪装成实测数据。
 
 ---
 

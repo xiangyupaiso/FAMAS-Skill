@@ -16,6 +16,12 @@ trust_levels:
   L3: "开源/抓取数据：无 SLA，仅作补充"
   L4: "模型记忆：禁止作为数值来源"
 
+# 能力门控规则（与 data/gateway.md 第三节对齐）：
+#   1. 每个字段的有效可信度门槛优先遵循 data/semantic-fields.yaml 中的 field.trust_min；
+#   2. capability.trust_min 仅约束该能力的核心披露输出下限及未标注字段的默认下限；
+#   3. 禁止将 requires 中的显式 L2 辅助字段静默升级为 L1；辅助字段按 L2 正常取数并标 confidence: L2。
+trust_gating_policy: "field_trust_min_first; capability.trust_min 仅约束核心披露输出下限或未标注字段默认下限，不升级显式 L2 辅助字段"
+
 capabilities:
   - id: fund_profile
     layer: fact
@@ -24,6 +30,7 @@ capabilities:
     inputs: [fund_code]
     outputs: [fund_profile]
     requires: [fund_basic, benchmark, fee_schedule, holder_structure, fund_announcements, fund_classification]
+    auxiliary_l2_fields: [fund_classification]
     trust_min: L1
     cache_ttl: "7d"
     parallel_safe: true
@@ -46,6 +53,7 @@ capabilities:
     inputs: [fund_code, horizon]
     outputs: [cost_model]
     requires: [fee_schedule, turnover_history, scale_history, trading_costs, fund_classification]
+    auxiliary_l2_fields: [turnover_history, trading_costs, fund_classification]
     trust_min: L1
     cache_ttl: "7d"
     parallel_safe: true
@@ -57,6 +65,7 @@ capabilities:
     inputs: [fund_code]
     outputs: [people]
     requires: [manager_roster, manager_history, manager_performance, fund_announcements]
+    auxiliary_l2_fields: [manager_performance]
     trust_min: L1
     cache_ttl: "7d"
     parallel_safe: true

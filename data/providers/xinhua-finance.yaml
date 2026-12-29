@@ -2,9 +2,19 @@
 id: xinhua-finance
 name: "新华财经 MCP 服务"
 trust: L2
+disclosure_trust: L1
 priority: 35
 status: "公开资料显示 2026 年已开放面向 AI 客户端的金融信息服务"
 note: "国家级金融信息平台，政策法规、公告与资讯类字段的补充来源"
+
+# 按来源类型分级（选源规则见 data/gateway.md 第三节「混合可信度 provider」）：
+#   官方政策原文与基金公告原文 -> L1（运行时须通过 document_title_match 校验，非一手摘要自动降标）
+#   宏观与行情结构化接口 -> L2
+#   媒体转述资讯 -> L3（second_hand）
+trust_by_source_type:
+  disclosure_original: L1
+  structured_api: L2
+  second_hand_news: L3
 
 auth:
   recommended: "按厂商文档在宿主客户端完成授权"

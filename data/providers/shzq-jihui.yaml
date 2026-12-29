@@ -2,9 +2,17 @@
 id: shzq-jihui
 name: "上海证券 洞鉴·基汇 基金评价 MCP"
 trust: L2
+disclosure_trust: L1
 priority: 15
 status: "公开资料显示 2026 年已开放基金评价类 MCP 能力"
 note: "覆盖基金 / 经理 / 基金公司 / 组合等维度，是与 FAMAS 业务最对口的数据源；建议基金分析场景优先配置"
+
+# 按来源类型分级（选源规则见 data/gateway.md 第三节「混合可信度 provider」）：
+#   公告 / 定期报告原文与条款披露 -> L1（运行时须通过 document_title_match 校验，非一手摘要自动降标）
+#   结构化评价、净值、分类与经理业绩接口 -> L2
+trust_by_source_type:
+  disclosure_original: L1
+  structured_api: L2
 
 auth:
   recommended: "按厂商文档在宿主客户端完成授权"
