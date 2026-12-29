@@ -72,6 +72,29 @@ customization:
   note: "用户可通过 core/d_monitor 的 inputs 覆盖阈值；覆盖只作用于本次会话，不写回本文件"
   overridable: ["scale_change.threshold", "style_drift.sigma", "performance_lag.quarters", "performance_lag.threshold", "check_interval"]
 
+three_valued_logic:
+  states: ["triggered", "not_triggered", "unknown"]
+  unknown_when:
+    - "基线快照缺失或基线对应字段为空"
+    - "本期必需观测字段为空或非法"
+    - "数据时效过期（as_of 超过最大允许滞后天数）"
+    - "存在多源冲突（source_conflicts 涉及规则字段）"
+    - "provenance 缺失或 confidence 为 L4"
+  rule: "unknown 必须显式列出 missing_fields 与 unknown_reasons，严禁伪装为 not_triggered"
+
+cooldown:
+  fingerprint_key: ["fund_code", "rule_id", "trigger_fingerprint"]
+  default_hours: 168
+  dedup_policy: "同一未解除命中周期在冷却窗口内重复评估不重复产出新告警"
+  reset_policy: "规则评估转为 not_triggered 时关闭活跃周期；unknown 不解除活跃周期"
+
+state_cli:
+  entry: "tools/state_cli.py"
+  default_state_dir: "~/.famas/"
+  env_override: "FAMAS_STATE_DIR"
+  storage: "state.sqlite"
+  subcommands: ["watchlist add", "watchlist remove", "watchlist list", "snapshot save", "snapshot get", "snapshot diff", "alert evaluate", "alert history"]
+
 constraints:
   - "预警只描述事实与触发条件，不给交易建议"
   - "suggested_watch 只能是'需关注的观测指标'，不能是操作指令"

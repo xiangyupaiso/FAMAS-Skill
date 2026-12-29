@@ -13,6 +13,17 @@ defaults:
 scheduler:
   rules_file: "triggers/rules.yaml"
   note: "Core 不常驻、不持有定时器；由宿主调度器按 check_interval 触发本工作流一次"
+state_cli:
+  entry: "tools/state_cli.py"
+  default_state_dir: "~/.famas/"
+  env_override: "FAMAS_STATE_DIR"
+  subcommands:
+    list_watchlist: "python3 tools/state_cli.py watchlist list"
+    get_baseline: "python3 tools/state_cli.py snapshot get --fund-code <fund_code>"
+    evaluate_alerts: "python3 tools/state_cli.py alert evaluate --fund-code <fund_code> --input <payload.json>"
+    save_baseline: "python3 tools/state_cli.py snapshot save --fund-code <fund_code> --input <snapshot.json>"
+  outputs: ["alerts", "alert_summary", "high_priority_alerts_count", "first_high_alert_id", "missing_fields", "evaluations"]
+  three_valued_states: ["triggered", "not_triggered", "unknown"]
 runtime_blocks: [alert]
 steps:
   - loop:

@@ -1031,6 +1031,83 @@ else:
         except Exception as e:  # noqa: BLE001
             err(f"[一致性] 输出闸自检异常: {type(e).__name__}: {e}")
 
+state_cli_path = Path("tools/state_cli.py")
+if not state_cli_path.exists():
+    err("[一致性] 缺少本地状态与三值告警 CLI: tools/state_cli.py")
+else:
+    try:
+        cli_tree = ast.parse(state_cli_path.read_text(encoding="utf-8"))
+    except SyntaxError as e:
+        err(f"[一致性] tools/state_cli.py 语法错误: {e}")
+    else:
+        stdlib_names = getattr(sys, "stdlib_module_names", set())
+        if stdlib_names:
+            for node in ast.walk(cli_tree):
+                if isinstance(node, ast.Import):
+                    for alias in node.names:
+                        top = alias.name.split(".")[0]
+                        if top not in stdlib_names:
+                            err(f"[一致性] tools/state_cli.py 引入了非标准库依赖: {top}")
+                elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                    top = node.module.split(".")[0]
+                    if top not in stdlib_names:
+                        err(f"[一致性] tools/state_cli.py 引入了非标准库依赖: {top}")
+        try:
+            cli_spec = importlib.util.spec_from_file_location("famas_state_cli", state_cli_path)
+            if cli_spec is None or cli_spec.loader is None:
+                err("[一致性] 无法加载 tools/state_cli.py")
+            else:
+                cli_mod = importlib.util.module_from_spec(cli_spec)
+                cli_spec.loader.exec_module(cli_mod)
+                rules_doc = parsed.get("triggers/rules.yaml") or {}
+                yaml_rule_ids = [
+                    r.get("id") for r in (rules_doc.get("rules") or [])
+                    if isinstance(r, dict) and r.get("id")
+                ]
+                cli_rule_ids = list(getattr(cli_mod, "RULE_IDS", ()))
+                if set(cli_rule_ids) != set(yaml_rule_ids):
+                    err(
+                        f"[一致性] tools/state_cli.py RULE_IDS {sorted(cli_rule_ids)} "
+                        f"与 triggers/rules.yaml {sorted(yaml_rule_ids)} 不一致"
+                    )
+                yaml_overridable = list((rules_doc.get("customization") or {}).get("overridable") or [])
+                cli_overridable = list(getattr(cli_mod, "OVERRIDABLE_PARAMS", ()))
+                if set(cli_overridable) != set(yaml_overridable):
+                    err(
+                        f"[一致性] tools/state_cli.py OVERRIDABLE_PARAMS {sorted(cli_overridable)} "
+                        f"与 triggers/rules.yaml {sorted(yaml_overridable)} 不一致"
+                    )
+                yaml_tvl = list((rules_doc.get("three_valued_logic") or {}).get("states") or [])
+                cli_tvl = list(getattr(cli_mod, "THREE_VALUED_STATES", ()))
+                if cli_tvl != ["triggered", "not_triggered", "unknown"] or set(yaml_tvl) != set(cli_tvl):
+                    err(
+                        f"[一致性] 三值状态定义不一致: state_cli={cli_tvl}, triggers/rules.yaml={yaml_tvl}"
+                    )
+                contract_alert_fields = list((blocks.get("alert") or {}).get("fields", []))
+                cli_alert_fields = list(getattr(cli_mod, "ALERT_BLOCK_FIELDS", ()))
+                if set(cli_alert_fields) != set(contract_alert_fields):
+                    err(
+                        f"[一致性] tools/state_cli.py ALERT_BLOCK_FIELDS 与 contracts/famas.contract.json 不一致"
+                    )
+                dl_schema_req = list((parsed.get("judgment/decision-log.schema.json") or {}).get("required") or [])
+                cli_dl_req = list(getattr(cli_mod, "DECISION_REQUIRED_FIELDS", ()))
+                if set(cli_dl_req) != set(dl_schema_req):
+                    err(
+                        f"[一致性] tools/state_cli.py DECISION_REQUIRED_FIELDS 与 decision-log.schema.json 不一致"
+                    )
+                rules_cli = rules_doc.get("state_cli") or {}
+                if rules_cli.get("entry") != "tools/state_cli.py":
+                    err("[一致性] triggers/rules.yaml 未声明 state_cli.entry: tools/state_cli.py")
+                for wf_id in ("core/d_monitor", "judgment/quarterly_calibration"):
+                    wf_cli = (workflows.get(wf_id) or {}).get("state_cli") or {}
+                    if wf_cli.get("entry") != "tools/state_cli.py":
+                        err(f"[一致性] 工作流 {wf_id} 未声明 state_cli.entry: tools/state_cli.py")
+                dmon_tvl = ((workflows.get("core/d_monitor") or {}).get("state_cli") or {}).get("three_valued_states") or []
+                if set(dmon_tvl) != set(cli_tvl):
+                    err(f"[一致性] core/d_monitor 的 three_valued_states {dmon_tvl} 与 state_cli {cli_tvl} 不一致")
+        except Exception as e:  # noqa: BLE001
+            err(f"[一致性] tools/state_cli.py 一致性校验异常: {type(e).__name__}: {e}")
+
 probe_providers: dict[str, list[tuple[str, dict]]] = {}
 for p in sorted(glob.glob("data/providers/*.yaml")):
     d = parsed.get(rel(p)) or {}
