@@ -116,6 +116,19 @@ for c in caps:
         referenced_fields.add(f)
         if f not in fields_def:
             err(f"[引用] 能力 {c['id']} 引用了未定义语义字段 {f}")
+    raw_aux = c.get("auxiliary_l2_fields")
+    if raw_aux is not None:
+        if not isinstance(raw_aux, list):
+            err(f"[引用] 能力 {c['id']} 的 auxiliary_l2_fields 必须为列表")
+        else:
+            cap_fields = set(req) | set(opt_req)
+            for af in raw_aux:
+                if af not in fields_def:
+                    err(f"[引用] 能力 {c['id']} 的 auxiliary_l2_fields 引用了未定义语义字段 {af}")
+                elif af not in cap_fields:
+                    err(f"[引用] 能力 {c['id']} 的 auxiliary_l2_fields 含未在 requires/optional_requires 声明的字段 {af}")
+                elif (fields_def.get(af) or {}).get("trust_min") != "L2":
+                    err(f"[引用] 能力 {c['id']} 的 auxiliary_l2_fields 字段 {af} 必须为 trust_min: L2（禁止用于降级 L1 字段）")
     for o in c.get("outputs", []):
         produced.add(o)
         if o not in blocks:
@@ -575,14 +588,30 @@ def effective_provider_trust(provider: dict, expected_source_type: str | None) -
     return str(provider.get("trust", ""))
 
 
+def effective_field_trust_min(
+    field: str,
+    meta: dict,
+    cap_trust: str | None = None,
+    auxiliary_l2_fields: set[str] | None = None,
+) -> str:
+    field_trust = meta.get("trust_min")
+    if auxiliary_l2_fields and field in auxiliary_l2_fields:
+        return str(field_trust or cap_trust or "")
+    candidates = [t for t in (field_trust, cap_trust) if t]
+    if not candidates:
+        return ""
+    return min(candidates, key=lambda t: TRUST_RANK.get(str(t), 99))
+
+
 def qualified_providers(
     field: str,
     meta: dict,
     providers: list[tuple[str, dict]],
     cap_trust: str | None = None,
+    auxiliary_l2_fields: set[str] | None = None,
     allow_fallback: bool = False,
 ) -> list[str]:
-    eff_min = meta.get("trust_min") or cap_trust
+    eff_min = effective_field_trust_min(field, meta, cap_trust=cap_trust, auxiliary_l2_fields=auxiliary_l2_fields)
     min_rank = TRUST_RANK.get(str(eff_min), 99)
     est = meta.get("expected_source_type")
     can_l3 = allow_fallback and eff_min == "L2" and meta.get("allow_l3_fallback") is True
@@ -656,13 +685,25 @@ for f, meta in fields_def.items():
             warn(f"[覆盖] disclosure_original 字段 {f} 已具备 {len(q_normal)} 家合格源 {q_normal}，可移除 single_source_only 标记")
 
 for c in caps:
-    for f in c.get("requires", []):
-        meta = fields_def.get(f)
-        if not isinstance(meta, dict) or meta.get("expected_source_type") in NON_EXTERNAL_SOURCE_TYPES:
-            continue
-        q_cap = qualified_providers(f, meta, provider_list, cap_trust=c.get("trust_min"), allow_fallback=False)
-        if len(q_cap) < 1:
-            err(f"[覆盖] 能力 {c['id']} 所需字段 {f} 在能力门控后无合格数据源")
+    aux_set = set(c.get("auxiliary_l2_fields") or []) if isinstance(c.get("auxiliary_l2_fields"), list) else set()
+    for kind, field_list in (
+        ("requires", c.get("requires", []) or []),
+        ("optional_requires", c.get("optional_requires", []) or []),
+    ):
+        for f in field_list:
+            meta = fields_def.get(f)
+            if not isinstance(meta, dict) or meta.get("expected_source_type") in NON_EXTERNAL_SOURCE_TYPES:
+                continue
+            q_cap = qualified_providers(
+                f,
+                meta,
+                provider_list,
+                cap_trust=c.get("trust_min"),
+                auxiliary_l2_fields=aux_set,
+                allow_fallback=False,
+            )
+            if len(q_cap) < 1:
+                err(f"[覆盖] 能力 {c['id']} 的 {kind} 字段 {f} 在能力门控后无合格数据源")
 
 for pid, pd in provider_list:
     if pd.get("trust") != "L3":
@@ -1084,9 +1125,9 @@ rule_anchors = {
     "judgment/framework.md": ["六类反证均无实质发现"],
     "judgment/README.md": ["六类反证检查清单"],
     "workflows/judgment/thesis_challenge.yaml": ["check_all_modes: true", "六类反证", "来源身份"],
-    "data/gateway.md": ["implausible_value", "指标级权限差异", "文档身份误召回", "allow_l3_fallback"],
+    "data/gateway.md": ["implausible_value", "指标级权限差异", "文档身份误召回", "allow_l3_fallback", "auxiliary_l2_fields"],
     "data/semantic-fields.yaml": ["versioning", "retrieval_granularity", "expected_source_type", "allow_l3_fallback"],
-    "policies/source-trust.md": ["文档身份校验", "指标级无权限", "allow_l3_fallback"],
+    "policies/source-trust.md": ["文档身份校验", "指标级无权限", "allow_l3_fallback", "auxiliary_l2_fields"],
     "templates/periodic_report_memo.md": ["not_retrievable_sections"],
     "workflows/data-quality/cross_source_verify.yaml": ["单源降级"],
 }
