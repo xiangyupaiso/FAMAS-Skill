@@ -50,12 +50,40 @@ def make_report(
     return "\n".join(p for p in parts if p) + "\n"
 
 
-def render_template_fixture(template_name: str) -> str:
+def render_template_fixture(
+    template_name: str,
+    *,
+    veto_triggered: bool = False,
+    confidence_cap: str = "strong",
+) -> str:
     """Render an actual template from templates/ with realistic compliant fixture values."""
     raw = (ROOT / "templates" / template_name).read_text(encoding="utf-8")
+    suppress = veto_triggered or confidence_cap in {"weak", "invalid"}
 
-    # Strip control tags while preserving inner body lines.
-    rendered = re.sub(r"\{%.*?%\}", "", raw)
+    # Evaluate veto banner conditional blocks.
+    def _eval_veto(match: re.Match[str]) -> str:
+        return match.group(1) if veto_triggered else ""
+
+    rendered = re.sub(
+        r"\{%\s*if\s+synthesis\.veto_checks\.triggered\s*%\}\n?(.*?)\{%\s*endif\s*%\}\n?",
+        _eval_veto,
+        raw,
+        flags=re.S,
+    )
+
+    # Evaluate rating/adaptability suppression conditional blocks.
+    def _eval_suppression(match: re.Match[str]) -> str:
+        return match.group(2) if suppress else match.group(1)
+
+    rendered = re.sub(
+        r"\{%\s*if\s+not\s+synthesis\.veto_checks\.triggered\s+and\s+counter_evidence\.confidence_cap\s+not\s+in\s+\[.*?\]\s*%\}\n?"
+        r"(.*?)\{%\s*else\s*%\}\n?(.*?)\{%\s*endif\s*%\}\n?",
+        _eval_suppression,
+        rendered,
+        flags=re.S,
+    )
+    # Strip remaining control tags while preserving inner body lines.
+    rendered = re.sub(r"\{%.*?%\}", "", rendered)
 
     # Replace provenance(...) calls with realistic provenance strings.
     rendered = re.sub(
@@ -82,8 +110,11 @@ def render_template_fixture(template_name: str) -> str:
         "periodic_report.rejected_cross_document": "无",
         "periodic_report.quoted_excerpts": "§2 基金产品概况（source_title: 示例基金 2027Q1 季报，document_title_match: true）",
         "periodic_report.not_retrievable_sections": "无",
-        "counter_evidence.confidence_cap": "strong",
+        "counter_evidence.confidence_cap": confidence_cap,
+        "synthesis.veto_checks.triggered": "liquidation_line" if veto_triggered else "",
         "synthesis.star_rating": "4",
+        "synthesis.adaptability": "中",
+        "a.fit_level": "中",
         "synthesis.evidence_refs": "来源：Wind Alice · 时点：2027-01-15 · 置信度 L2",
         "fund_profile.benchmark": "沪深300指数收益率×80%+中债综合指数收益率×20%",
         "fund_profile.benchmark_weights": "80%/20%",
@@ -345,6 +376,8 @@ class TestCheckReportRules(unittest.TestCase):
             ("本轮结论强度为 weak，适配度：中。", "weak"),
             ("本轮结论强度为 `invalid`，适配度：高。", "invalid"),
             ("本轮结论强度：invalid，星级：2。", "invalid"),
+            ("- 置信度上限：weak\n- 稳健型：适配度 高", "weak"),
+            ("| 置信度上限 | invalid |\n- 星级：★★★★", "invalid"),
         )
         for text, expected_level in cases:
             with self.subTest(text=text):
@@ -355,7 +388,31 @@ class TestCheckReportRules(unittest.TestCase):
         for text in (
             "confidence_cap = weak，按框架不输出星级或适配度分档。",
             "confidence_cap = invalid，按框架仅列出失效原因与观测指标。",
+            "| 置信度上限 | weak |\n- 按框架不输出星级与适配度分档。",
         ):
+            with self.subTest(text=text):
+                errs, warns = self.scan_text(make_report(text))
+                self.assertEqual(errs, [])
+                self.assertEqual(warns, [])
+
+    def test_rule8_veto_banner_with_rating_or_tier_fails(self) -> None:
+        cases = (
+            "- **前提不成立**：以下一票否决项已触发 → liquidation_line\n- 星级：3",
+            "- **前提不成立（一票否决）**：liquidation_line\n- 适配度：中",
+            "- **前提不成立**：manager_penalty\n- 稳健型：适配度 高",
+            "- 一票否决项已触发 → style_drift\n- 星级：★★★★",
+        )
+        for text in cases:
+            with self.subTest(text=text):
+                errs, _ = self.scan_text(make_report(text))
+                self.assertTrue(any("一票否决已触发" in e and "星级" in e for e in errs), errs)
+
+    def test_rule8_veto_banner_without_rating_passes(self) -> None:
+        cases = (
+            "- **前提不成立**：以下一票否决项已触发 → liquidation_line\n- 本轮不输出星级与适配度分档。",
+            "- **前提不成立（一票否决）**：liquidation_line\n- 置信度上限：`invalid`，仅关注失效条件。",
+        )
+        for text in cases:
             with self.subTest(text=text):
                 errs, warns = self.scan_text(make_report(text))
                 self.assertEqual(errs, [])
@@ -384,6 +441,43 @@ class TestTemplatesAndRuns(unittest.TestCase):
                 f"check_report.py --strict failed on rendered templates:\n{proc.stdout}\n{proc.stderr}",
             )
 
+    def test_suppressed_templates_omit_ratings_and_pass_strict_cli(self) -> None:
+        suppressed_templates = ("rating_card.md", "decision_memo.md", "portfolio_diagnosis.md")
+        scenarios = (
+            ("veto", True, "strong"),
+            ("weak", False, "weak"),
+            ("invalid", False, "invalid"),
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            for tpl_name in suppressed_templates:
+                for label, veto_triggered, confidence_cap in scenarios:
+                    rendered = render_template_fixture(
+                        tpl_name,
+                        veto_triggered=veto_triggered,
+                        confidence_cap=confidence_cap,
+                    )
+                    self.assertIsNone(
+                        check_report.RATING_OR_TIER_RE.search(rendered),
+                        f"{tpl_name} ({label}) should suppress star rating and adaptability tier",
+                    )
+                    (tmp_dir / f"{Path(tpl_name).stem}_{label}.md").write_text(
+                        rendered,
+                        encoding="utf-8",
+                    )
+
+            proc = subprocess.run(
+                [sys.executable, str(ROOT / "tools" / "check_report.py"), "--path", str(tmp_dir), "--strict"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(
+                proc.returncode,
+                0,
+                f"check_report.py --strict failed on suppressed templates:\n{proc.stdout}\n{proc.stderr}",
+            )
+
     def test_render_md_has_no_forbidden_words(self) -> None:
         words = check_report.forbidden_words()
         text = (ROOT / "templates" / "_render.md").read_text(encoding="utf-8")
@@ -402,6 +496,66 @@ class TestTemplatesAndRuns(unittest.TestCase):
             0,
             f"check_report.py --strict failed on runs/:\n{proc.stdout}\n{proc.stderr}",
         )
+
+    def test_provenance_audit_ordinary_and_periodic_report_scenarios(self) -> None:
+        """Verify provenance_audit.yaml bindings and ordinary vs periodic report gate checks."""
+        wf_text = (ROOT / "workflows" / "data-quality" / "provenance_audit.yaml").read_text(encoding="utf-8")
+        # Must preserve main's $runtime bindings and avoid dot-dereferencing scalar report_ref.
+        self.assertNotIn("$inputs.report_ref.", wf_text)
+        self.assertIn("$runtime.report_fund_code", wf_text)
+        self.assertIn("$runtime.report_window", wf_text)
+        self.assertIn("$runtime.report_fund_codes", wf_text)
+        self.assertIn("$inputs.report_type", wf_text)
+        self.assertIn("$inputs.report_period", wf_text)
+        self.assertIn("conditional:", wf_text)
+        self.assertIn("use: periodic_report_reader", wf_text)
+
+        words = check_report.forbidden_words()
+
+        # Ordinary report audit (decision_memo without periodic report excerpts): passes without document_title_match.
+        ordinary_audit = (
+            "## 结论溯源审计备忘 — 普通评级报告\n"
+            "- 数据时点：Wind Alice · 2027-01-15 · 置信度 L2\n"
+            "- 审计范围：核对历史业绩、费用与同类排名出处；未涉及定期报告摘录，`periodic_report_reader` 已按条件跳过。\n"
+            "- 业绩比较基准：沪深300指数收益率×80%+中债综合指数收益率×20%（生效日 2026-06-01，版本状态：已核对，报告期内无变更）\n"
+            "- 未取到字段：无\n"
+            "- 来源分歧：无分歧\n"
+            "---\n"
+            f"{DISCLAIMER}\n"
+        )
+        errs_ord, warns_ord = check_report.scan_text(ordinary_audit, words)
+        self.assertEqual(errs_ord, [])
+        self.assertEqual(warns_ord, [])
+
+        # Periodic report audit (includes periodic report excerpt): fails without document_title_match, passes with it.
+        periodic_audit_missing_match = (
+            "## 结论溯源审计备忘 — quarterly 2026Q3 定期报告\n"
+            "- 数据时点：Wind 公告检索 · 2026-10-27 · 置信度 L1\n"
+            "- 审计范围：已传入 `report_type=quarterly` 与 `report_period=2026Q3`，核对定期报告原文摘录。\n"
+            "> 原文定位：§4.4 报告期内基金投资策略和运作分析\n"
+            "- 未取到字段：无\n"
+            "- 来源分歧：无分歧\n"
+            "---\n"
+            f"{DISCLAIMER}\n"
+        )
+        errs_bad, _ = check_report.scan_text(periodic_audit_missing_match, words)
+        self.assertTrue(any("document_title_match" in e for e in errs_bad), errs_bad)
+
+        periodic_audit_ok = (
+            "## 结论溯源审计备忘 — quarterly 2026Q3 定期报告\n"
+            "- 数据时点：Wind 公告检索 · 2026-10-27 · 置信度 L1\n"
+            "- 审计范围：已传入 `report_type=quarterly` 与 `report_period=2026Q3`，核对定期报告原文摘录。\n"
+            "- 文档身份校验（`document_title_match`）：true\n"
+            "- 剔除的跨文档片段（`rejected_cross_document`）：无\n"
+            "> 原文定位：§4.4 报告期内基金投资策略和运作分析\n"
+            "- 未取到字段：无\n"
+            "- 来源分歧：无分歧\n"
+            "---\n"
+            f"{DISCLAIMER}\n"
+        )
+        errs_ok, warns_ok = check_report.scan_text(periodic_audit_ok, words)
+        self.assertEqual(errs_ok, [])
+        self.assertEqual(warns_ok, [])
 
 
 if __name__ == "__main__":
