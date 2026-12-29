@@ -39,6 +39,8 @@ def make_report(
     """Build a minimal compliant report with customizable sections."""
     parts = [
         "## 基金分析报告",
+        "### 核心风险提示（前置）",
+        "- 市场有风险，基金过往业绩不预示未来表现。",
         f"- 基金净值与业绩数据（{trust} · {date_text}）",
         body,
         f"- {missing_text}",
@@ -180,6 +182,8 @@ class TestCheckReportRules(unittest.TestCase):
     def test_strip_meta_exempts_end_compliance_section_html(self) -> None:
         html = (
             "<html><body>\n"
+            "<h2>核心风险提示（前置）</h2>\n"
+            "<p>市场有风险，基金过往业绩不预示未来表现。</p>\n"
             "<p>基金业绩来源：Wind Alice · 置信度 L2 · 2027-01-15</p>\n"
             "<p>missing_fields: 无 · source_conflicts: 无分歧</p>\n"
             "<h3>合规闸</h3>\n"
@@ -251,6 +255,54 @@ class TestCheckReportRules(unittest.TestCase):
         errs, warns = self.scan_text(text)
         self.assertEqual(errs, [])
         self.assertTrue(any("非报告类产物" in w for w in warns), warns)
+
+    def test_non_report_marker_exempts_legitimate_probe_log(self) -> None:
+        text = (
+            "<!-- famas:non-report -->\n"
+            "# 字段探测记录\n"
+            "基金净值接口实测正常，38 个语义字段 → 实测覆盖。\n"
+        )
+        errs, warns = check_report.scan_text(text, ".md", self.words)
+        self.assertEqual(errs, [])
+        self.assertEqual(warns, [])
+
+    def test_non_report_marker_cannot_bypass_minimal_violating_report_pair(self) -> None:
+        base_report = (
+            "## 基金分析报告\n"
+            "基金净值来源：模型记忆（L4）\n"
+            "星级：5\n"
+        )
+        base_errs, base_warns = check_report.scan_text(base_report, ".md", self.words)
+        self.assertEqual(len(base_errs), 6, base_errs)
+        self.assertEqual(len(base_warns), 1, base_warns)
+
+        trailing_marked = base_report + "<!-- famas:non-report -->\n"
+        trailing_errs, trailing_warns = check_report.scan_text(trailing_marked, ".md", self.words)
+        self.assertGreaterEqual(len(trailing_errs), len(base_errs), trailing_errs)
+        self.assertEqual(len(trailing_warns), len(base_warns), trailing_warns)
+        self.assertTrue(any("[Non-Report]" in e for e in trailing_errs), trailing_errs)
+        self.assertTrue(any("[L4/C7]" in e for e in trailing_errs), trailing_errs)
+
+    def test_non_report_marker_at_top_still_blocks_report_and_untyped_fund_doc(self) -> None:
+        leading_report = (
+            "<!-- famas:non-report -->\n"
+            "## 基金分析报告\n"
+            "基金净值来源：模型记忆（L4）\n"
+            "星级：5\n"
+        )
+        errs, warns = check_report.scan_text(leading_report, ".md", self.words)
+        self.assertTrue(any("[Non-Report]" in e for e in errs), errs)
+        self.assertTrue(any("[L4/C7]" in e for e in errs), errs)
+        self.assertEqual(len(warns), 1, warns)
+
+        untyped_fund_doc = (
+            "<!-- famas:non-report -->\n"
+            "# 005827 净值表现\n"
+            "近 1 年净值涨幅 +15%。\n"
+        )
+        errs2, _ = check_report.scan_text(untyped_fund_doc, ".md", self.words)
+        self.assertTrue(any("[Non-Report]" in e for e in errs2), errs2)
+        self.assertTrue(any("[C4]" in e for e in errs2), errs2)
 
     def test_rule3_missing_trust_level_fails(self) -> None:
         errs, _ = self.scan_text(make_report("正常正文。", trust="来源：Wind Alice"))

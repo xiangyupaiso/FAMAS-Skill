@@ -190,7 +190,7 @@ python3 tools/validate.py --strict && python3 tools/check_report.py --strict
 
 仓库已配置 GitHub Actions CI（[`.github/workflows/validate.yml`](.github/workflows/validate.yml)），在每次 `push` 与 `pull_request` 上自动运行上述两条 `--strict` 检查，任一脚本返回非零退出码即阻断合并。
 
-两个检查器常规与严格模式均 **0 错误 0 警告**（24 工作流 / 11 能力 / 38 语义字段 / 13 契约块 / 8 模板 / 11 provider / 28 禁止词）。负向测试注入缺陷可稳定抓到并以退出码 1 失败。
+两个检查器常规与严格模式均 **0 错误 0 警告**（24 工作流 / 11 能力 / 38 语义字段 / 13 契约块 / 8 模板 / 11 provider / 46 禁止词）。负向测试注入缺陷可稳定抓到并以退出码 1 失败。
 
 **仍受外部条件限制**：目标基金定期报告 §4.4 章节全文、第二个已授权数据源（真多源交叉校验）、机构研报全文与关键假设表、决策日志落盘（需用户授权）。这些不会被估算值填补，只会显式降级并列入 `missing_fields`。
 

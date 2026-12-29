@@ -219,14 +219,17 @@ Codex / TRAE 无需命令，直接自然语言；`core/router.md` 统一判定�
 
 ---
 
-## 12. 模板合规标题改写与输出闸加固（v2.0-r3）
+## 12. 模板合规标题改写、禁止词表扩展与输出闸加固（v2.0-r3）
 
 1. **模板自误伤修复**：改写 `templates/decision_memo.md`、`templates/rating_card.md`、`templates/screening_report.md`、`templates/_render.md` 中的否定式含「推荐」标题与规则措辞，避免模板渲染产物触发禁止词自误伤。
-2. **禁止词表补齐（规则 C3）**：按 `policies/compliance.md` 第三节要求，在 `policies/forbidden-words.txt` 新增 `建议配置`（共 28 条），使规则 C3 在 `tools/check_report.py` 中可执行落地。
-3. **输出闸规则加固（`tools/check_report.py`）**：
-   - 收紧 `strip_meta()`：仅豁免报告末尾有界合规检查清单段内的 `C1`–`C8` 检查项，阻断正文 `C1` 行或任意 `compliance-meta` 注释块绕过扫描。
-   - 放开时间口径正则：不再硬编码 `2025-`/`2026-` 与字面量 `YYYYQ`，支持任意四位年份 ISO 日期、季度/半年度标记（如 `2027Q1`、`2026H1`）及中文日期标记。
-   - 精确化结论强度校验：仅在 `confidence_cap` 或 `本轮结论强度` 为 `weak` / `invalid` 时拦截星级与适配度分档，消除对 `strong` 报告的误报并补齐 `invalid` 拦截。
-4. **单元测试**：新增 `tests/test_check_report.py`，覆盖 `tools/check_report.py` 全规则正负用例及 7 份模板渲染样例的 `--strict` 验证。
+2. **禁止词表扩展（`policies/forbidden-words.txt`）**：按 `policies/compliance.md` 第三节要求，新增 `建议配置`、`建议持有`、`建议增持`、`建议减持`、`建议申购`、`建议赎回`、`可以买`、`值得买`、`逢低布局`、`逢低吸纳`、`分批进场`、`果断入场`、`重点配置`、`积极配置`、`重仓配置`、`强烈建议`、`必涨`、`保收益`、`稳赢` 等 C1/C3 禁止词；词表继续作为字面禁止词的唯一事实源。
+3. **输出闸规则加固（`tools/check_report.py`）**（保持零第三方依赖、只读扫描与既有 CLI/退出码语义）：
+   - **渲染可见文本提取**：新增基于标准库 `html.parser` 的可见文本提取，剥离 HTML 注释、`script`/`style` 块及 `hidden`/`display:none`/`visibility:hidden` 隐藏元素，并展平行内标签（如 `建<span>议</span>买` → `建议买`）与 Markdown 行内强调标记。
+   - **收紧 `strip_meta()` 与元描述绕过拦截**：仅豁免报告末尾有界合规检查清单段内的 `C1`–`C8` 检查项，阻断正文 `C1` 行或任意 `compliance-meta` 注释块包裹可见正文绕过扫描。
+   - **补齐 C1–C8 与 L4 检查**：新增等价配置/交易变体正则（`可以考虑逐步增加配置`、`分批进场` 等）、C2 风险提示前置顺序校验、C4 可见末尾页脚免责声明校验、C5 事实层评价/预测性措辞拦截、C8 券商研报摘录 `opinion_ref` + `second_hand`/`非一手来源` 校验与 L4/模型记忆来源拦截。
+   - **放开时间口径正则**：不再硬编码 `2025-`/`2026-` 与字面量 `YYYYQ`，支持任意四位年份 ISO 日期、季度/半年度标记（如 `2027Q1`、`2026H1`）及中文日期标记。
+   - **精确化结论强度校验**：仅在 `confidence_cap` 或 `本轮结论强度` 为 `weak` / `invalid` 时拦截星级与适配度分档，消除对 `strong` 报告的误报并补齐 `invalid` 拦截。
+   - **报告分类与受限非报告标记**：含基金领域内容或报告结构的文件即使缺少溯源词也按报告执行完整检查；探测记录等非报告产物仅当首行显式标注 `<!-- famas:non-report -->`、具备探测/观测产物特征且不含报告标题/结论/星级/适配度/一票否决或 L4 模型记忆来源时方可豁免（已更新 `runs/2026-11-07/field_probe.md`），文末追加或用于报告文档时一律拒绝豁免并按报告执行完整检查。
+4. **单元测试与内置自检**：新增 `tests/test_check_report.py`，覆盖 `tools/check_report.py` 全规则正负用例及 7 份模板渲染样例的 `--strict` 验证；同时扩展 `self_test()` 覆盖全部 11 类绕过向量拦截与合规样例零误杀。
 
 
