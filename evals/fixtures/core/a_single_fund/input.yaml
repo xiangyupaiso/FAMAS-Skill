@@ -1,0 +1,36 @@
+workflow_id: "core/a_single_fund"
+category: "core"
+render_template: "rating_card"
+scenario: "单基全维度评级卡（完整数据 + 基准版本已核对 + confidence_cap=strong）"
+inputs:
+  fund_code: "005827"
+  lookback: "3y"
+  lens: "retail"
+mock_blocks:
+  fund_profile:
+    fund_code: "005827"
+    fund_name: "示例蓝筹精选混合"
+    benchmark: "沪深300指数收益率×45%+中证港股通综合指数收益率×35%+中债总指数收益率×20%"
+    benchmark_version_effective_date: "2020-09-05"
+  performance_metrics:
+    window: "3y"
+    annual_return_3y: 8.42
+    max_drawdown: -18.30
+    sharpe_ratio: 0.72
+  cost_model:
+    management_fee: 1.20
+    custody_fee: 0.20
+    tcr_3y: 1.52
+  people:
+    managers: ["示例经理A"]
+    tenure_years: 7.5
+  counter_evidence:
+    confidence_cap: "strong"
+    checked_modes: ["样本期敏感", "基准敏感", "风格漂移", "规模容量", "持有人结构", "来源身份"]
+  synthesis:
+    star_rating: 4
+    adaptability: "高"
+expected_assertions:
+  confidence_cap: "strong"
+  allows_star_rating: true
+  required_blocks: ["fund_profile", "performance_metrics", "cost_model", "people", "counter_evidence", "synthesis"]

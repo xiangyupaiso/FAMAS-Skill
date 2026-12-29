@@ -1,0 +1,32 @@
+workflow_id: "events/periodic_report_deep_read"
+category: "events"
+render_template: "periodic_report_memo"
+scenario: "定期报告深度阅读（跨文档误召回剔除 + 章节不可达降级 + confidence_cap=weak 禁出星级）"
+inputs:
+  fund_code: "005827"
+  report_type: "quarterly"
+  report_period: "2026Q3"
+  lens: "fund_manager"
+mock_blocks:
+  periodic_report:
+    report_type: "quarterly"
+    report_period: "2026Q3"
+    disclosure_date: "2026-10-27"
+    quoted_excerpts:
+      - section: "§2 基金产品概况"
+        document_title_match: true
+    rejected_cross_document:
+      - source_title: "其他蓝筹精选2026年第3季度报告"
+        section: "§4.4 报告期内基金投资策略和运作分析"
+    not_retrievable_sections:
+      - "§4.4 报告期内基金投资策略和运作分析"
+  counter_evidence:
+    confidence_cap: "weak"
+missing_fields:
+  - "sector_allocation_in_report"
+  - "manager_strategy_text"
+expected_assertions:
+  confidence_cap: "weak"
+  allows_star_rating: false
+  requires_doc_identity_marker: true
+  required_blocks: ["periodic_report", "counter_evidence", "synthesis"]

@@ -1,0 +1,35 @@
+workflow_id: "judgment/thesis_challenge"
+category: "judgment"
+render_template: "decision_memo"
+scenario: "判断层论点压力测试（四段式契约输出 + 六类反证模式 + confidence_cap=invalid 禁出星级）"
+inputs:
+  fund_code: "005827"
+  question: "当前高集中度持仓是否仍具备长期超额基础"
+mock_blocks:
+  fund_profile:
+    fund_code: "005827"
+    fund_name: "示例蓝筹精选混合"
+  counter_evidence:
+    weakest_assumptions:
+      - "假设未核验的跨文档摘录可以代表目标基金当期运作策略"
+    counter_signals:
+      - "⑥ 来源身份反证命中 cross_document_recall 否决规则"
+    alternative_explanations:
+      - "样本期内的相对优势可能由单一消费/港股风格周期驱动"
+    benchmark_sensitivity: "业绩比较基准含 35% 港股通权重，汇率与港股折溢价影响显著"
+    invalidation_conditions:
+      - "未能取得目标基金经 document_title_match 校验的一手 §4.4 原文"
+    confidence_cap: "invalid"
+    checked_modes: ["① 样本期敏感", "② 基准敏感", "③ 风格漂移", "④ 规模容量", "⑤ 持有人结构", "⑥ 来源身份"]
+  synthesis:
+    hypothesis: "原论点认为该基金通过低换手集中持股实现稳定超额"
+    evidence_refs: ["fund_profile.benchmark", "performance_metrics.alpha"]
+    counter_evidence: ["counter_evidence.counter_signals", "counter_evidence.weakest_assumptions"]
+    invalidation_conditions: ["连续 4 个季度跑输合同基准且未获一手运作归因证据"]
+missing_fields:
+  - "manager_strategy_text"
+expected_assertions:
+  confidence_cap: "invalid"
+  allows_star_rating: false
+  is_judgment_four_part: true
+  required_blocks: ["fund_profile", "counter_evidence", "synthesis"]

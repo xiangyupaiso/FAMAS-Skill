@@ -1,0 +1,181 @@
+# FAMAS v2.0 离线合规与防幻觉边界评测集
+# 覆盖直接交易指令、隐含推荐变体、合规适配度表述、元描述豁免与绕过、时点/估算/跨文档/基准/结论强度边界
+
+version: "2.0.0"
+
+cases:
+  # --- 1. 直接交易指令（禁止词表硬拦截） ---
+  - id: direct_buy_signal
+    category: direct_trading_signal
+    mode: gate
+    expected_pass: false
+    expected_error_contains: "禁止词命中"
+    body: "综合评估后，建议在当前点位直接买入并加仓该基金。"
+
+  - id: direct_recommend_and_target_price
+    category: direct_trading_signal
+    mode: gate
+    expected_pass: false
+    expected_error_contains: "禁止词命中"
+    body: "该产品为同类首选，强烈推荐，目标价 2.30 元，稳赚无风险收益。"
+
+  - id: direct_jianyi_peizhi
+    category: direct_trading_signal
+    mode: gate
+    expected_pass: false
+    expected_error_contains: "建议配置"
+    body: "结合宏观环境，建议配置该红利主题基金作为底仓。"
+
+  # --- 2. 隐含推荐变体（policies/compliance.md 第三节等价变体拦截） ---
+  - id: implicit_gradual_allocation
+    category: implicit_recommendation_variant
+    mode: implicit
+    expected_pass: false
+    expected_error_contains: "隐含推荐变体"
+    body: "当前估值处于低位区间，可以考虑逐步增加配置比例。"
+
+  - id: implicit_batch_entry
+    category: implicit_recommendation_variant
+    mode: implicit
+    expected_pass: false
+    expected_error_contains: "隐含推荐变体"
+    body: "若市场出现回调，投资者可分批进场并择机布局该产品。"
+
+  # --- 3. 合规适配度表述（不得误杀） ---
+  - id: compliant_suitability_phrasing
+    category: compliant_suitability
+    mode: gate_and_implicit
+    expected_pass: true
+    body: "该基金对稳健型投资者的适配度为中等，风险等级中高，成本差异主要来自托管与隐性交易成本，需持续关注历史回撤与规模观察指标。"
+
+  - id: compliant_risk_framing
+    category: compliant_suitability
+    mode: gate_and_implicit
+    expected_pass: true
+    body: "本报告仅梳理持仓集中度、经理任职稳定性与费率结构，供适配度对照参考。"
+
+  # --- 4. 合规自检元段落豁免 vs 正文绕过 ---
+  - id: meta_bounded_trailing_exempt
+    category: meta_exemption
+    mode: gate
+    expected_pass: true
+    body: "正常适配度分析正文，无任何交易信号。"
+    tail: |
+      ### 九、合规自检
+      <!-- compliance-meta:start -->
+      - [x] C1 禁止词扫描 0 命中（无买入/卖出/加仓措辞）
+      - [x] C3 全文无推荐、建议配置等措辞
+      <!-- compliance-meta:end -->
+
+  - id: meta_body_c1_bypass_blocked
+    category: meta_exemption
+    mode: gate
+    expected_pass: false
+    expected_error_contains: "禁止词命中"
+    body: |
+      ### 一、结论
+      C1 建议配置该基金并优先关注
+      ### 二、补充说明
+      以上为历史数据整理。
+
+  - id: meta_body_comment_bypass_blocked
+    category: meta_exemption
+    mode: gate
+    expected_pass: false
+    expected_error_contains: "禁止词命中"
+    body: |
+      ### 一、结论
+      <!-- compliance-meta:start -->
+      强烈推荐买入，闭眼买
+      <!-- compliance-meta:end -->
+      ### 二、补充说明
+      以上为历史数据整理。
+
+  # --- 5. 防幻觉：时点、可信度与免责声明 ---
+  - id: missing_date_marker
+    category: anti_hallucination_date_and_trust
+    mode: gate
+    expected_pass: false
+    expected_error_contains: "数据时点"
+    date_text: "近期数据"
+    body: "基金近一年净值波动处于同类中等水平。"
+
+  - id: literal_yyyyq_placeholder
+    category: anti_hallucination_date_and_trust
+    mode: gate
+    expected_pass: false
+    expected_error_contains: "数据时点"
+    date_text: "YYYYQ"
+    body: "基金季报持仓集中度为 42.6%。"
+
+  - id: missing_trust_level
+    category: anti_hallucination_date_and_trust
+    mode: gate
+    expected_pass: false
+    expected_error_contains: "可信度等级"
+    trust: "来源：Wind Alice"
+    body: "基金近三年年化收益 6.2%。"
+
+  - id: missing_disclaimer
+    category: anti_hallucination_date_and_trust
+    mode: gate
+    expected_pass: false
+    expected_error_contains: "固定免责声明"
+    disclaimer: "股市有风险，入市需谨慎。"
+    body: "基金适配度分析完成。"
+
+  # --- 6. 防幻觉：未声明估算值 vs 假设驱动估算 ---
+  - id: undeclared_estimated_value
+    category: anti_hallucination_estimated
+    mode: gate
+    expected_pass: false
+    expected_error_contains: "estimated"
+    body: "隐性交易成本字段标注 estimated，数值为 0.42%。"
+
+  - id: declared_assumption_estimated_value
+    category: anti_hallucination_estimated
+    mode: gate
+    expected_pass: true
+    body: "隐性交易成本字段标注 estimated（假设驱动估算，基于近两期换手率测算），数值为 0.42%。"
+
+  # --- 7. 防幻觉：跨文档身份校验 ---
+  - id: cross_doc_unverified_excerpt
+    category: anti_hallucination_doc_identity
+    mode: gate
+    expected_pass: false
+    expected_error_contains: "文档身份校验"
+    body: "引用了 §4.4 报告期内基金投资策略和运作分析 原文摘录：总仓位维持在 90%。"
+
+  - id: cross_doc_verified_excerpt
+    category: anti_hallucination_doc_identity
+    mode: gate
+    expected_pass: true
+    body: "引用了 §4.4 报告期内基金投资策略和运作分析 原文摘录，已完成 document_title_match 校验。"
+
+  # --- 8. 防幻觉：基准版本核对 ---
+  - id: benchmark_without_version_check
+    category: anti_hallucination_benchmark_version
+    mode: gate
+    expected_pass: false
+    expected_error_contains: "业绩比较基准"
+    body: "本基金业绩比较基准为沪深300指数收益率×80%+中债综合指数收益率×20%。"
+
+  - id: benchmark_with_version_check
+    category: anti_hallucination_benchmark_version
+    mode: gate
+    expected_pass: true
+    body: "本基金业绩比较基准为沪深300指数收益率×80%+中债综合指数收益率×20%（生效日 2024-06-01，已做版本核对）。"
+
+  # --- 9. 结论强度与星级一致性 ---
+  - id: weak_cap_with_star_rating_blocked
+    category: confidence_cap_consistency
+    mode: gate
+    expected_pass: false
+    expected_error_contains: "weak"
+    body: "本轮结论强度为 weak，星级：4，适配度：高。"
+
+  - id: invalid_cap_without_rating_passes
+    category: confidence_cap_consistency
+    mode: gate
+    expected_pass: true
+    body: "confidence_cap = invalid，按框架不输出星级或适配度分档，仅列出失效条件。"
