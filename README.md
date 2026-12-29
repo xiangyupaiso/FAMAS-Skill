@@ -176,7 +176,7 @@ flowchart LR
 
 ```bash
 pip install -r requirements.txt                      # 安装依赖 PyYAML（或 pip install pyyaml）
-python3 tools/validate.py                            # 10 组结构与文档同步检查
+python3 tools/validate.py                            # 11 组结构、文档与绑定同步检查
 python3 tools/validate.py --strict                   # 警告也视为失败
 python3 tools/check_report.py                        # 输出闸：runs/ 下每份报告交付前扫描
 python3 tools/check_report.py --path <PATH> --strict # 指定文件或目录，并将警告视为失败
@@ -202,7 +202,7 @@ FAMAS-Skill-v2.0/
 ├── policies/                # 合规唯一定义 + 可信度分级 + 禁止词唯一事实源
 ├── triggers/                # 监控阈值规则（不是 Agent）
 ├── data/                    # gateway + 语义字段字典 + providers/（11 家）
-├── tools/                   # validate.py（10 组）+ check_report.py（输出闸）
+├── tools/                   # validate.py（11 组）+ sync_router.py + check_report.py（输出闸）
 ├── runs/                    # 一次性真实数据运行产物，不参与路由
 ├── SETUP.md                 # MCP 登录引导
 ├── mcp.json                 # 配置结构模板，全是 ${...} 占位符

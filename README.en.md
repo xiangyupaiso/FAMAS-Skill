@@ -176,7 +176,7 @@ The run produced `confidence_cap = weak` (target-document section not retrieved,
 
 ```bash
 pip install -r requirements.txt                      # Install PyYAML dependency (or pip install pyyaml)
-python3 tools/validate.py                            # 10 structural & onboarding sync check groups
+python3 tools/validate.py                            # 11 structural, sync & binding check groups
 python3 tools/validate.py --strict                   # warnings are failures
 python3 tools/check_report.py                        # output gate for every report under runs/
 python3 tools/check_report.py --path <PATH> --strict # scan a specific file/dir and treat warnings as failures
@@ -202,7 +202,7 @@ FAMAS-Skill-v2.0/
 ├── policies/                # Compliance, trust grading, forbidden-term source of truth
 ├── triggers/                # Monitoring thresholds (not an agent)
 ├── data/                    # Gateway + semantic field dictionary + providers/ (11)
-├── tools/                   # validate.py (10 groups) + check_report.py (output gate)
+├── tools/                   # validate.py (11 groups) + sync_router.py + check_report.py (output gate)
 ├── runs/                    # One-off real-data artefacts, never used for routing
 ├── SETUP.md                 # MCP authorisation guide
 ├── mcp.json                 # Config structure template, all ${...} placeholders

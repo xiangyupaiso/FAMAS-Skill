@@ -8,7 +8,7 @@ FAMAS v2.0 一致性校验器
 
 依赖：PyYAML（pip install -r requirements.txt 或 pip install pyyaml）；标准库 json / re / glob / pathlib。
 
-覆盖 10 组检查：
+覆盖 11 组检查：
   1 语法        所有 YAML / JSON 可解析
   2 引用        能力注册 → 契约块 / 语义字段（含 optional_requires 与孤立字段检查）/ 能力文件；provider coverage；veto-rules 契约路径
   3 模板        模板占位符 → 契约字段；envelope 引用 → 契约/工作流 inputs
@@ -19,6 +19,7 @@ FAMAS v2.0 一致性校验器
   8 一致性补强  工作流版本、provider 与 mcp.json 声明自洽、规则锚点、输出闸自检、覆盖表统计
   9 单一入口    根 SKILL.md 存在且平台无关、三平台目录已删、双语 README 声明兼容
  10 同步防漂移  data/providers/*.yaml 与 mcp.json 对齐、token 占位符规范、SETUP.md 宿主列表、PyYAML 依赖说明
+ 11 路由与绑定  core/router.md 同步、能力必填入参满足、变量路径与 $runtime 合法性、include 展开去重、监控规则字段覆盖
 
 退出码：0 = 通过；1 = 有错误；2 = --strict 且有警告。
 本脚本只做结构验证，不取任何行情数据、不产出任何数值结论。
@@ -1698,6 +1699,292 @@ for doc in ("SETUP.md", "README.md", "README.en.md"):
         dtxt = doc_path.read_text(encoding="utf-8")
         if re.search(r"pyyaml", dtxt, re.I) is None:
             err(f"[同步] {doc} 未提及 PyYAML 依赖")
+
+# ---------- 11 路由与绑定 ----------
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import sync_router  # noqa: E402
+
+# 11.1 core/router.md 与 workflows/**/*.yaml 同步校验
+router_path = Path("core/router.md")
+if not router_path.exists():
+    err("[路由] 缺少 core/router.md")
+else:
+    router_txt = router_path.read_text(encoding="utf-8")
+    try:
+        expected_router = sync_router.sync_router_content(
+            router_txt, sync_router.load_workflows(ROOT)
+        )
+        if router_txt != expected_router:
+            err("[路由] core/router.md 第二节路由表与 workflows/**/*.yaml 不同步（请运行 python tools/sync_router.py）")
+    except ValueError as e:
+        err(f"[路由] {e}")
+
+for wid, d in workflows.items():
+    wf_inputs = d.get("inputs") or {}
+    any_of = d.get("required_any_of")
+    if any_of is not None:
+        if not isinstance(any_of, list) or not any_of:
+            err(f"[路由] {wid} 的 required_any_of 必须为非空二维数组")
+        else:
+            for grp in any_of:
+                if not isinstance(grp, list) or not grp:
+                    err(f"[路由] {wid} 的 required_any_of 含非法分组: {grp}")
+                    continue
+                for param in grp:
+                    if param not in wf_inputs:
+                        err(f"[路由] {wid} 的 required_any_of 引用了未声明参数: {param}")
+
+# 11.2 已登记 $runtime.* 键（从 core/orchestrator.md 解析）
+orch_txt = Path("core/orchestrator.md").read_text(encoding="utf-8")
+documented_runtime_keys = set(
+    re.findall(r"^\|\s*`\$runtime\.([A-Za-z_][A-Za-z0-9_]*)`\s*\|", orch_txt, re.M)
+)
+if not documented_runtime_keys:
+    err("[绑定] core/orchestrator.md 未登记任何 $runtime.* 上下文键")
+
+cap_map = {c["id"]: c for c in caps}
+CAP_DEFAULTS: dict[str, set[str]] = {
+    "performance_metrics": {"lookback"},
+    "cost_model": {"horizon"},
+    "synthesis": {"lens"},
+}
+VAR_REF_RE = re.compile(r"\$([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)")
+
+
+def extract_var_refs(obj) -> list[str]:
+    refs: list[str] = []
+    if isinstance(obj, str):
+        refs.extend(VAR_REF_RE.findall(obj))
+    elif isinstance(obj, dict):
+        for v in obj.values():
+            refs.extend(extract_var_refs(v))
+    elif isinstance(obj, list):
+        for v in obj:
+            refs.extend(extract_var_refs(v))
+    return refs
+
+
+def collect_step_outputs_from_workflow(wid: str, seen: tuple[str, ...] = ()) -> dict[str, str]:
+    """Return mapping of step_ref (capability_id or loop.as) -> capability_id for an included workflow."""
+    if wid in seen or wid not in workflows:
+        return {}
+    out: dict[str, str] = {}
+    for st in workflows[wid].get("steps", []):
+        if not isinstance(st, dict):
+            continue
+        if "include" in st and isinstance(st["include"], dict):
+            target = st["include"].get("workflow")
+            if target:
+                out.update(collect_step_outputs_from_workflow(target, seen + (wid,)))
+        if "use" in st and st["use"] not in {"synthesis", "devils_advocate"}:
+            out[st["use"]] = st["use"]
+        if "parallel" in st and isinstance(st["parallel"], list):
+            for cid in st["parallel"]:
+                out[cid] = cid
+        if "loop" in st and isinstance(st["loop"], dict):
+            cid = st["loop"].get("use")
+            if cid:
+                out[cid] = cid
+                if st["loop"].get("as"):
+                    out[st["loop"]["as"]] = cid
+        if "conditional" in st and isinstance(st["conditional"], dict):
+            cid = st["conditional"].get("use")
+            if cid:
+                out[cid] = cid
+    return out
+
+
+def validate_var_ref(
+    wid: str,
+    ref: str,
+    wf_inputs: dict,
+    upstream_steps: dict[str, str],
+) -> None:
+    parts = ref.split(".")
+    root = parts[0]
+    if root == "inputs":
+        if len(parts) < 2:
+            err(f"[绑定] {wid} 含不完整的 $inputs 引用: ${ref}")
+            return
+        name = parts[1]
+        if name not in wf_inputs:
+            err(f"[绑定] {wid} 引用了未声明的输入参数: ${ref}")
+            return
+        if len(parts) > 2:
+            spec = wf_inputs.get(name)
+            itype = spec.get("type") if isinstance(spec, dict) else None
+            if itype != "object":
+                err(f"[绑定] {wid} 对非对象类型输入 ({itype}) 进行了非法点号解引用: ${ref}")
+            else:
+                props = spec.get("properties") if isinstance(spec, dict) else None
+                if not isinstance(props, dict) or parts[2] not in props:
+                    err(f"[绑定] {wid} 对未声明子属性的对象输入进行了点号解引用: ${ref}")
+    elif root == "steps":
+        if len(parts) == 1:
+            return
+        step_ref = parts[1]
+        if step_ref not in upstream_steps:
+            err(f"[绑定] {wid} 引用了不存在或尚未执行的上游步骤: ${ref}")
+            return
+        if len(parts) == 3:
+            cap_id = upstream_steps[step_ref]
+            cap = cap_map.get(cap_id, {})
+            valid_fields: set[str] = set()
+            for out_block in cap.get("outputs", []):
+                valid_fields |= set((blocks.get(out_block) or {}).get("fields", []))
+            if parts[2] not in valid_fields:
+                err(f"[绑定] {wid} 引用了契约块 {cap_id} 不存在的字段: ${ref}")
+        elif len(parts) > 3:
+            err(f"[绑定] {wid} 对步骤输出字段进行了非法深层点号解引用: ${ref}")
+    elif root == "runtime":
+        if len(parts) != 2 or parts[1] not in documented_runtime_keys:
+            err(f"[绑定] {wid} 使用了未登记的 $runtime 变量: ${ref}")
+    else:
+        err(f"[绑定] {wid} 使用了未知变量命名空间: ${ref}")
+
+
+def check_cap_inputs(
+    wid: str,
+    cap_id: str,
+    wf_inputs: dict,
+    step_with: dict | None = None,
+    implicit_keys: set[str] | None = None,
+) -> None:
+    cap = cap_map.get(cap_id)
+    if not cap:
+        return
+    provided = set(wf_inputs.keys()) | CAP_DEFAULTS.get(cap_id, set())
+    if isinstance(step_with, dict):
+        provided |= set(step_with.keys())
+    if implicit_keys:
+        provided |= implicit_keys
+    for req in cap.get("inputs", []):
+        if req not in provided:
+            err(f"[绑定] {wid} 调用能力 {cap_id} 缺少必填入参: {req}")
+
+
+def expand_unconditional_uses(wid: str, stack: tuple[str, ...] = ()) -> list[str]:
+    """Expand unconditional steps (excluding branch-guarded includes) to detect duplicate capabilities."""
+    if wid in stack or wid not in workflows:
+        return []
+    out: list[str] = []
+    for st in workflows[wid].get("steps", []):
+        if not isinstance(st, dict):
+            continue
+        if "include" in st and isinstance(st["include"], dict):
+            target = st["include"].get("workflow")
+            if target:
+                sub = expand_unconditional_uses(target, stack + (wid,))
+                out.extend(u for u in sub if u not in {"synthesis", "devils_advocate"})
+            continue
+        if "use" in st and st["use"] != "noop":
+            out.append(st["use"])
+        elif "parallel" in st and isinstance(st["parallel"], list):
+            out.extend(u for u in st["parallel"] if u != "noop")
+        elif "loop" in st and isinstance(st["loop"], dict) and st["loop"].get("use"):
+            out.append(st["loop"]["use"])
+        elif "conditional" in st and isinstance(st["conditional"], dict) and st["conditional"].get("use"):
+            out.append(st["conditional"]["use"])
+    if stack:
+        out = [u for u in out if u not in {"synthesis", "devils_advocate"}]
+    return out
+
+
+# 11.3-11.5 逐工作流校验入参满足、变量路径、include 展开去重与触发规则字段覆盖
+for wid, d in workflows.items():
+    wf_inputs = d.get("inputs") or {}
+    upstream_steps: dict[str, str] = {}
+
+    for st in d.get("steps", []):
+        if not isinstance(st, dict):
+            continue
+
+        # 校验本步骤中所有 $ 变量路径
+        for ref in extract_var_refs(st):
+            validate_var_ref(wid, ref, wf_inputs, upstream_steps)
+
+        if "include" in st and isinstance(st["include"], dict):
+            target = st["include"].get("workflow")
+            inc_with = st["include"].get("with") or {}
+            if target in workflows and isinstance(inc_with, dict):
+                target_inputs = workflows[target].get("inputs") or {}
+                for k in inc_with:
+                    if k not in target_inputs:
+                        err(f"[绑定] {wid} include {target} 传入了未声明参数: {k}")
+                upstream_steps.update(collect_step_outputs_from_workflow(target))
+
+        if "use" in st:
+            cid = st["use"]
+            check_cap_inputs(wid, cid, wf_inputs, st.get("with"))
+            upstream_steps[cid] = cid
+
+        if "parallel" in st and isinstance(st["parallel"], list):
+            for cid in st["parallel"]:
+                check_cap_inputs(wid, cid, wf_inputs)
+                upstream_steps[cid] = cid
+
+        if "loop" in st and isinstance(st["loop"], dict):
+            cid = st["loop"].get("use")
+            if cid:
+                check_cap_inputs(
+                    wid,
+                    cid,
+                    wf_inputs,
+                    st["loop"].get("with"),
+                    implicit_keys={"fund_code"},
+                )
+                upstream_steps[cid] = cid
+                if st["loop"].get("as"):
+                    upstream_steps[st["loop"]["as"]] = cid
+
+        if "conditional" in st and isinstance(st["conditional"], dict):
+            cid = st["conditional"].get("use")
+            if cid:
+                check_cap_inputs(wid, cid, wf_inputs, st["conditional"].get("with"))
+                upstream_steps[cid] = cid
+
+        if "branch" in st and isinstance(st["branch"], dict):
+            for case in st["branch"].get("cases", []):
+                if not isinstance(case, dict):
+                    continue
+                if "use" in case and case["use"] != "noop":
+                    check_cap_inputs(wid, case["use"], wf_inputs, case.get("with"))
+                if "include" in case and isinstance(case["include"], dict):
+                    target = case["include"].get("workflow")
+                    inc_with = case["include"].get("with") or {}
+                    if target in workflows and isinstance(inc_with, dict):
+                        target_inputs = workflows[target].get("inputs") or {}
+                        for k in inc_with:
+                            if k not in target_inputs:
+                                err(f"[绑定] {wid} branch include {target} 传入了未声明参数: {k}")
+            default_cap = st["branch"].get("default")
+            if default_cap not in (None, "noop"):
+                check_cap_inputs(wid, default_cap, wf_inputs)
+
+    # include 展开后去重检查
+    uncond_uses = expand_unconditional_uses(wid)
+    dup_caps = [c for c, cnt in Counter(uncond_uses).items() if cnt > 1]
+    for dup in sorted(dup_caps):
+        err(f"[绑定] {wid} 展开 include 后重复执行能力: {dup}")
+
+    # 监控工作流的 triggers/rules.yaml 字段覆盖检查
+    sched = d.get("scheduler")
+    if isinstance(sched, dict) and sched.get("rules_file"):
+        rules_data = parsed.get(rel(sched["rules_file"])) or {}
+        rule_fields = {
+            f
+            for rule in (rules_data.get("rules") or [])
+            if isinstance(rule, dict)
+            for f in (rule.get("fields") or [])
+        }
+        wf_covered_fields = {
+            f
+            for cid in uncond_uses
+            for f in (cap_map.get(cid) or {}).get("requires", [])
+        }
+        missing_rule_fields = sorted(rule_fields - wf_covered_fields)
+        if missing_rule_fields:
+            err(f"[绑定] {wid} 未通过已登记能力覆盖 {sched['rules_file']} 所需字段: {missing_rule_fields}")
 
 # ---------- 汇总 ----------
 non_dot_files = [p for p in glob.glob("**/*", recursive=True) if os.path.isfile(p)]
