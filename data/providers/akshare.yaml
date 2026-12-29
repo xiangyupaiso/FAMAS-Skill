@@ -26,7 +26,6 @@ coverage:
   - fund_nav
   - index_quotes
   - fund_universe
-  - fund_announcements
   - etf_iopv_premium
   - intraday_liquidity
   - mmf_yield_metrics

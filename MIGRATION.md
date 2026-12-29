@@ -100,7 +100,7 @@ Codex / TRAE 无需命令，直接自然语言；`core/router.md` 统一判定�
 | 能力 | 8 事实层 + 1 综合层 | **13 事实层 + 1 判断层 + 1 综合层** |
 | 语义字段 | 28 | **48**（新增 10 个定期报告类字段 + 10 个资产类别/定投字段） |
 | 契约块 | 10 | **17**（+ `periodic_report` / `counter_evidence` / `decision_log` / `etf_mechanics` / `fixed_income_risk` / `money_market_profile` / `sip_backtest`） |
-| 模板 | 5 | **8**（+ `periodic_report_memo` / `calibration_report` / `asset_class_report`） |
+| 模板 | 5 | **9**（+ `periodic_report_memo` / `calibration_report` / `field_probe` / `asset_class_report`） |
 | 判断层 | `synthesis` 里预留接口 | `judgment/` 模块 8 个文件全部实装 |
 | 定期报告 | 只是 `holdings` 的来源标签 | `periodic_report_reader` 按报告类型读全文、原文摘录、三类对照 |
 
@@ -208,7 +208,7 @@ Codex / TRAE 无需命令，直接自然语言；`core/router.md` 统一判定�
 
 | 检查器 | 职责 |
 |---|---|
-| `tools/validate.py`（现为 **10 组**） | 新增：工作流版本与 Core 一致、provider `coverage`/`known_gaps` 不冲突、`trust_by_source_type` 等级合法、规则锚点齐备、输出闸语法、`field_probe.md` 覆盖表统计自洽且总数等于语义字段数、单一入口校验及文档漂移校验 |
+| `tools/validate.py`（现为 **11 组**） | 新增：工作流版本与 Core 一致、provider `coverage`/`known_gaps` 不冲突、`trust_by_source_type` 等级合法、规则锚点齐备、输出闸语法、`field_probe.md` 覆盖表统计自洽且总数等于语义字段数、单一入口校验、文档漂移校验及路由与绑定校验 |
 | `tools/check_report.py`（新增） | 输出闸：禁止词（**合规元描述豁免**，修复自误伤根因）、固定免责声明逐字、溯源等级与时点、数据缺口与分歧、文档身份校验标记、基准版本核对、`estimated` 标注、`weak` 下不得出星级；内置自检 + `--strict` |
 
 顺带把 **29 条工作流版本统一为 2.0.0**（含新增资产类别、定投回测与独立对比工作流）。

@@ -82,10 +82,15 @@
 - **失效条件**：{{ synthesis.invalidation_conditions }}
 - **置信度上限**：{{ counter_evidence.confidence_cap }}
 
+{% if not synthesis.veto_checks.triggered and counter_evidence.confidence_cap not in ["weak", "invalid"] %}
 ### 五、适配度结论（非投资建议）
 - 适配投资者类型：{{ synthesis.suitable_for }}（{{ synthesis.adaptability }}）
 - 不适合：{{ synthesis.unsuitable_for }}
 - 风险等级 / 适配持有期：{{ synthesis.risk_level }} / {{ synthesis.horizon_fit }}
+{% else %}
+### 五、结论降级说明（已抑制适配度分档）
+- 置信度上限：`{{ counter_evidence.confidence_cap }}`，当前触发一票否决或置信度不足，按 `judgment/framework.md` 不输出适配度分档，仅关注风险提示与失效条件。
+{% endif %}
 
 ### 六、数据缺口与来源分歧
 - 未取到字段：{{ envelope.missing_fields }}

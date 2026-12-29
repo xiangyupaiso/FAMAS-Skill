@@ -19,24 +19,19 @@ capability_hints:
   - bond_market
   - fx_market
   - research_data
-  - announcement_feed
-  - fund_analytics
   - etf_data
   - mmf_data
 
 coverage:
   - fund_basic
-  - fee_schedule
   - fund_nav_history
   - index_quotes
   - holdings
   - scale_history
   - macro_rates
   - macro_fx
-  - policy_text
   - research_reports
   - assumption_tables
-  - manager_history
   - etf_iopv_premium
   - tracking_error_metrics
   - intraday_liquidity

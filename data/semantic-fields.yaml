@@ -3,6 +3,65 @@
 version: "2.0.0"
 trust_scale: "policies/source-trust.md（L1 一手 > L2 持牌 > L3 开源 > L4 禁用）"
 
+# 能力提示受控词表 — 所有字段 provider_hints 与数据源 capability_hints 的唯一权威来源
+capability_vocabulary:
+  announcement_feed:
+    desc: "基金公告、公司行动、分红、重大事项与经理变动公告流"
+  bond_market:
+    desc: "债券市场与国债收益率曲线数据"
+  document_retrieval:
+    desc: "定期报告与法定披露文档的全文或章节片段检索"
+  etf_data:
+    desc: "场内 ETF 与场外联接基金映射、流动性及费率数据"
+  fee_data:
+    desc: "基金费率结构（管理费、托管费、销售服务费与申赎费档位）"
+  financial_data:
+    desc: "基金财务报表与报告内费用计提明细数据"
+  fund_analytics:
+    desc: "基金量化分析指标（换手率、交易成本估算等衍生分析）"
+  fund_basic_data:
+    desc: "基金基础档案（代码、名称、类型、成立日、管理人、规模与合同条款）"
+  fund_classification:
+    desc: "基金分类体系（主动/被动、资产类别、行业主题与份额类别）"
+  fund_disclosure:
+    desc: "基金法定披露文件（合同、招募说明书、公告、费率与分红披露）"
+  fund_quotes:
+    desc: "基金最新交易日净值与交易状态快照"
+  fund_reports:
+    desc: "基金定期报告（季报/半年报/年报）结构化与文本数据"
+  fund_screening:
+    desc: "全市场基金多条件筛选与标签检索"
+  fund_universe:
+    desc: "全市场基金列表、同类划分与基础元数据"
+  fx_market:
+    desc: "外汇市场与人民币汇率走势及波动率数据"
+  index_series:
+    desc: "基准指数与风格指数历史行情序列"
+  macro_data:
+    desc: "宏观经济、利率与汇率基础数据"
+  manager_data:
+    desc: "基金经理在任名单、历史任职区间与管理业绩数据"
+  market_quotes:
+    desc: "市场行情与指数报价数据"
+  mmf_data:
+    desc: "货币基金七日年化、万份收益、影子定价偏离度与剩余期限数据"
+  nav_series:
+    desc: "基金历史净值序列（单位/累计/复权净值与同类净值）"
+  news_announcements:
+    desc: "财经新闻、政策转述与机构资讯公告检索"
+  policy_feed:
+    desc: "货币、财政、产业与监管政策原文发布流"
+  portfolio_holdings:
+    desc: "基金投资组合持仓明细与资产配置数据"
+  research_data:
+    desc: "机构研究报告、行业研究与关键假设表语料"
+  market_microstructure:
+    desc: "市场微观结构与隐性交易成本估算参数（本地假设驱动，不强制外部 MCP 覆盖）"
+    local_only: true
+  user_input:
+    desc: "用户会话内输入的持仓与权重数据（本地输入，非外部 MCP 取数）"
+    local_only: true
+
 fields:
   fund_basic:
     desc: "基金基本标识与类型"
@@ -126,7 +185,7 @@ fields:
     trust_min: L1
     freshness: "1d"
     asset_classes: [all]
-    provider_hints: [manager_data, fund_announcements]
+    provider_hints: [manager_data, announcement_feed]
   manager_history:
     desc: "经理历史管理产品、任职区间、共管与离任记录"
     basis: "以公告为准"
@@ -161,7 +220,7 @@ fields:
     trust_min: L2
     freshness: "1d"
     asset_classes: [active_equity, etf]
-    provider_hints: [index_series, style_factors]
+    provider_hints: [index_series]
   policy_text:
     desc: "货币/财政/产业/监管政策原文要点"
     basis: "发布机构 + 发布日期 + 标题；媒体转述标 second_hand"
@@ -198,7 +257,7 @@ fields:
     trust_min: L1
     freshness: "按事件"
     asset_classes: [all]
-    provider_hints: [fund_disclosure, corporate_actions]
+    provider_hints: [fund_disclosure, announcement_feed]
   portfolio_input:
     desc: "用户输入的持仓与权重"
     basis: "代码 + 权重，合计 100%；用户数据，非外部取数"
@@ -369,5 +428,6 @@ fields:
 
 rules:
   - "未在本字典登记的语义字段不得出现在工作流的 requires 中"
+  - "字段 provider_hints 与各数据源 capability_hints 必须取自本文件 capability_vocabulary"
   - "字段口径变更只改本文件，不改能力单元与工作流"
   - "运行时工具名由 tools/list 探测，本文件不含任何厂商工具名或端点"

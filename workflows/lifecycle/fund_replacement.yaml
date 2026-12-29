@@ -17,10 +17,18 @@ steps:
       over: "[$inputs.held_fund, $inputs.candidate_fund]"
       use: fund_profile
       as: profiles
-  - parallel:
-      - cost_model
-      - relative_compare
-      - performance_metrics
+  - loop:
+      over: "[$inputs.held_fund, $inputs.candidate_fund]"
+      use: cost_model
+      with: {horizon: "$inputs.hold_period"}
+      as: cost_profiles
+  - loop:
+      over: "[$inputs.held_fund, $inputs.candidate_fund]"
+      use: performance_metrics
+      with: {lookback: "3y"}
+      as: perf_metrics
+  - use: relative_compare
+    with: {fund_codes: "[$inputs.held_fund, $inputs.candidate_fund]", dimensions: "auto"}
   - use: devils_advocate
     with: {upstream_blocks: "$steps"}
   - use: synthesis

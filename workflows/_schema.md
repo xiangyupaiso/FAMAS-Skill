@@ -10,8 +10,9 @@
 | `version` | 是 | 工作流定义版本 |
 | `name` | 是 | 人类可读名称 |
 | `category` | 是 | `core` / `asset-classes` / `lifecycle` / `events` / `research` / `data-quality` / `judgment` |
-| `intent` | 是 | 意图词数组，与 `router.md` 保持一致 |
+| `intent` | 是 | 意图词数组，作为 `core/router.md` 第二节路由表的单一事实源（修改后运行 `python tools/sync_router.py` 同步） |
 | `inputs` | 是 | 参数定义，含 `type` / `required` / `default` |
+| `required_any_of` | 否 | 可选条件必填参数组（二维数组，组内为「且」`+`，组间为「或」），用于接受多组替代入参的工作流（如 `events/alert_reassessment` 的 `[[alert_id], [fund_code, alert_type]]`、`research/sponsor_concentration` 的 `[[holdings], [sponsor]]`） |
 | `defaults` | 否 | 阈值与窗口等可调参数，用户可覆盖 |
 | `steps` | 是 | 步骤数组，类型见 `core/orchestrator.md` |
 | `render` | 是 | `templates/` 下的模板名（不含扩展名） |
@@ -34,11 +35,18 @@
 - loop:
     over: "$inputs.holdings"
     use: <capability_id>
+    with: {param: "..."}             # 可选，透传给每次迭代的参数
     as: <结果别名>
 - include:
     workflow: <workflow_id>
     with: {参数覆盖}
 ```
+
+## 变量引用规则
+
+- 仅允许使用 `$inputs.<name>`、`$steps[.<step_id>[.<field>]]`、`$runtime.<key>` 三类变量引用（以及由它们组成的列表字面量如 `"[$inputs.held_fund, $inputs.candidate_fund]"`）
+- 标量（`string` / `number` / `integer` / `boolean`）与 `list` 类型的 `$inputs` **禁止点号解引用**；`$steps.<step_id>.<field>` 的 `<field>` 必须在 `contracts/famas.contract.json` 中存在且禁止深层点号解引用
+- `$runtime.<key>` 必须使用 `core/orchestrator.md` 第四节已登记的运行时上下文键（如 `$runtime.as_of`、`$runtime.latest_annual_period`、`$runtime.resolved_alert_fund_code` 等）
 
 ## 硬性规则
 
