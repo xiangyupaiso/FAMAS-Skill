@@ -6,9 +6,9 @@ FAMAS v2.0 一致性校验器
     python tools/validate.py
     python tools/validate.py --strict   # 警告也视为失败
 
-依赖：PyYAML（pip install pyyaml）；标准库 json / re / glob / pathlib。
+依赖：PyYAML（pip install -r requirements.txt 或 pip install pyyaml）；标准库 json / re / glob / pathlib。
 
-覆盖 9 组检查：
+覆盖 10 组检查：
   1 语法        所有 YAML / JSON 可解析
   2 引用        能力注册 → 契约块 / 语义字段 / 能力文件；provider coverage
   3 模板        模板占位符 → 契约字段；envelope 引用 → 契约/工作流 inputs
@@ -18,6 +18,7 @@ FAMAS v2.0 一致性校验器
   7 合规闸      禁止词表能拦截越界样例且不误杀合规样例
   8 一致性补强  工作流版本、provider 声明自洽、规则锚点、输出闸语法、覆盖表统计
   9 单一入口    根 SKILL.md 存在且平台无关、三平台目录已删、双语 README 声明兼容
+ 10 同步防漂移  data/providers/*.yaml 与 mcp.json 对齐、token 占位符规范、SETUP.md 宿主列表、PyYAML 依赖说明
 
 退出码：0 = 通过；1 = 有错误；2 = --strict 且有警告。
 本脚本只做结构验证，不取任何行情数据、不产出任何数值结论。
@@ -39,7 +40,7 @@ os.chdir(ROOT)
 try:
     import yaml
 except ImportError:
-    print("缺少依赖 PyYAML，请先执行: pip install pyyaml")
+    print("缺少依赖 PyYAML，请先执行: pip install -r requirements.txt（或 pip install pyyaml）")
     sys.exit(2)
 
 STRICT = "--strict" in sys.argv
@@ -387,16 +388,94 @@ for doc in ("README.md", "README.en.md"):
     dtxt = Path(doc).read_text(encoding="utf-8")
     if "`SKILL.md`" not in dtxt:
         err(f"[入口] {doc} 未写明唯一入口 SKILL.md")
-    for harness in (["ZCode", "WorkBuddy", "千问办公"] if doc == "README.md" else ["ZCode", "WorkBuddy", "Qwen Office"]):
+    harnesses = (
+        ["ZCode", "WorkBuddy", "千问办公", "Claude Code", "Codex CLI", "TRAE"]
+        if doc == "README.md"
+        else ["ZCode", "WorkBuddy", "Qwen Office", "Claude Code", "Codex CLI", "TRAE"]
+    )
+    for harness in harnesses:
         if harness not in dtxt:
             err(f"[入口] {doc} 未声明兼容 {harness}")
 
+# ---------- 10 入门文档与配置同步防漂移 ----------
+def iter_non_comment_strings(node):
+    if isinstance(node, dict):
+        for k, v in node.items():
+            if isinstance(k, str) and k.startswith("_"):
+                continue
+            yield from iter_non_comment_strings(v)
+    elif isinstance(node, list):
+        for v in node:
+            yield from iter_non_comment_strings(v)
+    elif isinstance(node, str):
+        yield node
+
+
+provider_ids: set[str] = set()
+for p in sorted(glob.glob("data/providers/*.yaml")):
+    d = parsed.get(rel(p)) or {}
+    pid = d.get("id") if isinstance(d, dict) and d.get("id") else Path(p).stem
+    provider_ids.add(pid)
+
+mcp_cfg = parsed.get("mcp.json")
+if not isinstance(mcp_cfg, dict):
+    err("[同步] 缺少或无法解析仓库根 mcp.json")
+else:
+    mcp_servers = mcp_cfg.get("mcpServers") if isinstance(mcp_cfg.get("mcpServers"), dict) else {}
+    optional_providers = (
+        mcp_cfg.get("_optional_providers")
+        if isinstance(mcp_cfg.get("_optional_providers"), list)
+        else []
+    )
+    mcp_referenced = set(mcp_servers.keys()) | {
+        item for item in optional_providers if isinstance(item, str)
+    }
+    for pid in sorted(provider_ids - mcp_referenced):
+        err(f"[同步] data/providers/{pid}.yaml 未在 mcp.json（mcpServers 或 _optional_providers）中引用")
+    for pid in sorted(mcp_referenced - provider_ids):
+        err(f"[同步] mcp.json 引用了未在 data/providers/ 定义的 provider: {pid}")
+
+    for pid, server_cfg in mcp_servers.items():
+        expected_var = f"FAMAS_{pid.upper().replace('-', '_')}_TOKEN"
+        for text_val in iter_non_comment_strings(server_cfg):
+            for placeholder in re.findall(r"\$\{([^}]+)\}", text_val):
+                if placeholder != expected_var:
+                    err(
+                        f"[同步] mcp.json 中 {pid} 的凭据占位符 ${{{placeholder}}} "
+                        f"不符合规范 ${{{expected_var}}}"
+                    )
+
+setup_path = Path("SETUP.md")
+if not setup_path.exists():
+    err("[同步] 缺少仓库根 SETUP.md")
+else:
+    setup_txt = setup_path.read_text(encoding="utf-8")
+    for harness in ("ZCode", "WorkBuddy", "千问办公", "Claude Code", "Codex CLI", "TRAE"):
+        if harness not in setup_txt:
+            err(f"[同步] SETUP.md 未列出支持的 Agent Harness: {harness}")
+
+req_path = Path("requirements.txt")
+if not req_path.exists():
+    err("[同步] 缺少仓库根 requirements.txt")
+else:
+    req_txt = req_path.read_text(encoding="utf-8")
+    if re.search(r"^\s*pyyaml(?:\b|[=<>!~])", req_txt, re.I | re.M) is None:
+        err("[同步] requirements.txt 未声明 PyYAML 依赖")
+
+for doc in ("SETUP.md", "README.md", "README.en.md"):
+    doc_path = Path(doc)
+    if doc_path.exists():
+        dtxt = doc_path.read_text(encoding="utf-8")
+        if re.search(r"pyyaml", dtxt, re.I) is None:
+            err(f"[同步] {doc} 未提及 PyYAML 依赖")
+
 # ---------- 汇总 ----------
-print(f"FAMAS v2.0 校验 | 文件 {len([p for p in glob.glob('**/*', recursive=True) if os.path.isfile(p)])} "
+non_dot_files = [p for p in glob.glob("**/*", recursive=True) if os.path.isfile(p)]
+print(f"FAMAS v2.0 校验 | 非隐藏文件 {len(non_dot_files)}（不含 .gitignore 等 dotfiles） "
       f"| YAML {len(yamls)} | JSON {len(jsons)} | 工作流 {len(workflows)} "
       f"| 能力 {len(cap_ids)} | 语义字段 {len(fields_def)} | 契约块 {len(blocks)} "
       f"| 模板 {len(templates)} | provider {len(glob.glob('data/providers/*.yaml'))}")
-print(f"9 组检查完成 | 错误 {len(errors)} | 警告 {len(warnings)} | "
+print(f"10 组检查完成 | 错误 {len(errors)} | 警告 {len(warnings)} | "
       f"禁止词 {len(words)} 条（越界样例命中 {len(hits_bad)}）")
 for e in errors:
     print("  ERROR  ", e)

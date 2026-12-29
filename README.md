@@ -175,12 +175,14 @@ flowchart LR
 首跑结论强度为 `weak`（目标文档章节未命中 + 跨文档误召回风险 + 基准版本未核对 + 多处口径冲突），**按框架未输出星级与适配度分档**——这是判断层按预期生效，不是链路失败。
 
 ```bash
-python tools/validate.py            # 9 组结构检查
-python tools/validate.py --strict   # 警告也视为失败
-python tools/check_report.py        # 输出闸：runs/ 下每份报告交付前扫描
+pip install -r requirements.txt                      # 安装依赖 PyYAML（或 pip install pyyaml）
+python3 tools/validate.py                            # 10 组结构与文档同步检查
+python3 tools/validate.py --strict                   # 警告也视为失败
+python3 tools/check_report.py                        # 输出闸：runs/ 下每份报告交付前扫描
+python3 tools/check_report.py --path <PATH> --strict # 指定文件或目录，并将警告视为失败
 ```
 
-两个检查器常规与严格模式均 **0 错误 0 警告**（87 文件 / 24 工作流 / 11 能力 / 38 语义字段 / 13 契约块 / 7 模板 / 11 provider / 27 禁止词）。负向测试注入缺陷可稳定抓到并以退出码 1 失败。
+两个检查器常规与严格模式均 **0 错误 0 警告**（24 工作流 / 11 能力 / 38 语义字段 / 13 契约块 / 7 模板 / 11 provider / 27 禁止词）。负向测试注入缺陷可稳定抓到并以退出码 1 失败。
 
 **仍受外部条件限制**：目标基金定期报告 §4.4 章节全文、第二个已授权数据源（真多源交叉校验）、机构研报全文与关键假设表、决策日志落盘（需用户授权）。这些不会被估算值填补，只会显式降级并列入 `missing_fields`。
 
@@ -200,10 +202,11 @@ FAMAS-Skill-v2.0/
 ├── policies/                # 合规唯一定义 + 可信度分级 + 禁止词唯一事实源
 ├── triggers/                # 监控阈值规则（不是 Agent）
 ├── data/                    # gateway + 语义字段字典 + providers/（11 家）
-├── tools/                   # validate.py（9 组）+ check_report.py（输出闸）
+├── tools/                   # validate.py（10 组）+ check_report.py（输出闸）
 ├── runs/                    # 一次性真实数据运行产物，不参与路由
 ├── SETUP.md                 # MCP 登录引导
 ├── mcp.json                 # 配置结构模板，全是 ${...} 占位符
+├── requirements.txt         # 校验工具依赖（PyYAML）
 ├── MIGRATION.md             # v1 → v2.0 完整映射与回退说明
 ├── README.en.md             # English version
 ├── AGENTS.md / .gitignore / LICENSE
