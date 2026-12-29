@@ -6,13 +6,13 @@ order: "在评分之前执行；全部未命中才允许进入加权评分"
 vetoes:
   - id: liquidation_line
     name: "规模跌破清盘线阈值"
-    field: "cost_model.scale_assessment.liquidation_line_flag"
+    field: "cost_model.liquidation_line_flag"
     threshold_yi: 2
     action: "标注前提不成立，禁止输出星级与适配度分档"
 
   - id: capacity_breach
     name: "规模突破策略容量阈值"
-    field: "cost_model.scale_assessment.capacity_flag"
+    field: "cost_model.capacity_flag"
     threshold_yi: 100
     action: "策略一致性结论降级为 weak，并列出容量观测指标"
 

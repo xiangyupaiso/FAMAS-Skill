@@ -8,7 +8,8 @@
 
 ## 语义字段
 
-`fund_basic` `benchmark` `fee_schedule` `holder_structure` `fund_announcements` `fund_classification`
+- 必填（`requires`）：`fund_basic` `benchmark` `fee_schedule` `holder_structure` `fund_announcements` `fund_classification`
+- 可选（`optional_requires`）：`corporate_actions` `dividend_history`（用于分红、拆分、限购与大额赎回条款核对）
 
 ## 计算与整理口径
 

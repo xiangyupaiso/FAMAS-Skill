@@ -11,6 +11,7 @@ defaults:
   attribute_error_source: true
   update_invalidation_conditions: true
   local_only: true
+runtime_blocks: [decision_log]
 steps:
   - loop:
       over: "$inputs.decision_log_refs"

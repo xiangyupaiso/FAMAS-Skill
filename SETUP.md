@@ -11,7 +11,7 @@
 
 | 能做 | 不能做 |
 |---|---|
-| Skill 引导你完成授权、探测 `tools/list`、生成字段映射、自动调用已授权的数据源 | Skill **不能替你登录**：OAuth 2.1 + PKCE 的浏览器授权、账号口令、令牌保管都由宿主客户端（TRAE / Claude Code / Codex / WorkBuddy）完成 |
+| Skill 引导你完成授权、探测 `tools/list`、生成字段映射、自动调用已授权的数据源 | Skill **不能替你登录**：OAuth 2.1 + PKCE 的浏览器授权、账号口令、令牌保管都由宿主客户端（ZCode / WorkBuddy / 千问办公 / Claude Code / Codex CLI / TRAE 等）完成 |
 | 在报告里标注每个数字的来源、时点、可信度等级 | Skill 文件里**不存放任何密钥**；也不要把 token 提交进仓库 |
 | 未连接时给出本文件的一次性引导并降级 | 不会静默改用模型记忆编数字 |
 
@@ -42,17 +42,17 @@ FAMAS 不绑定厂商。按你的账号条件选一个或多个，Core 会按 `p
 
 1. 在宿主客户端的 MCP/连接器管理里新增服务器，填入厂商提供的 MCP 地址。
 2. 支持 OAuth 2.1 的源（如 `ifind`）：客户端打开浏览器授权页，**你登录并确认 scopes**（唯一的人工步骤），客户端保存短期令牌并自动刷新。
-3. 使用远程 HTTP + Bearer Token 的源（如 `wind-aifin` 主配置）：在环境变量中设置 `FAMAS_WIND_TOKEN`，按 `mcp.json` 通过 `Authorization: Bearer ${FAMAS_WIND_TOKEN}` 传入。
+3. 使用远程 HTTP + Bearer Token 的源（如 `wind-aifin` 主配置）：在环境变量中设置 `FAMAS_WIND_AIFIN_TOKEN`，按 `mcp.json` 通过 `Authorization: Bearer ${FAMAS_WIND_AIFIN_TOKEN}` 传入。
 4. 若返回 401 或授权页卡在 localhost 回调，见第 6 节。
 
 ### B. 本地 stdio MCP + API Key
 
-1. 在厂商平台注册账号，取得 API Key / Token（例如 `tushare` 的 token 统一写入 `FAMAS_TUSHARE_TOKEN`；若将 `wind-aifin` 改走本地 stdio 备选方案，也可将同一 `FAMAS_WIND_TOKEN` 映射至厂商文档要求的变量名如 `WIND_API_KEY`）。
-2. 把 Key 放进**环境变量或本地未跟踪的配置文件**，例如：
+1. 在厂商平台注册账号，取得 API Key / Token（各厂商命名不同，如万得 AIFin Market 的 `WIND_API_KEY`、Tushare 的 `TUSHARE_TOKEN`）。
+2. 把 Key 放进**环境变量或本地未跟踪的配置文件**，在 `mcp.json` 模板中统一按 `FAMAS_<PROVIDER>_TOKEN` 命名（`<PROVIDER>` 为 provider ID 大写且 `-` 转 `_`，例如 `wind-aifin` 对应 `FAMAS_WIND_AIFIN_TOKEN`，其值填入厂商提供的 `WIND_API_KEY`；若将 `wind-aifin` 改走本地 stdio 备选方案，也可将同一变量映射至 `WIND_API_KEY`）：
 
 ```bash
-export FAMAS_WIND_TOKEN="你的key"      # wind-aifin（主推远程 HTTP，亦可用于本地 stdio 备选）
-export FAMAS_TUSHARE_TOKEN="你的key"   # tushare（本地 stdio）
+export FAMAS_WIND_AIFIN_TOKEN="你的key"  # wind-aifin（主推远程 HTTP，亦可用于本地 stdio 备选，对应 WIND_API_KEY）
+export FAMAS_TUSHARE_TOKEN="你的key"     # tushare（本地 stdio，对应 TUSHARE_TOKEN）
 export FAMAS_<PROVIDER>_TOKEN="你的key"
 ```
 
@@ -133,7 +133,7 @@ data/gateway.md 读取 data/semantic-fields.yaml 得到字段定义与 trust_min
 - 实测可跑通：档案、业绩、净值序列、持仓、财务、持有人、指数快照、全市场筛选、管理人公司、公告与定期报告片段、合同条款；38 个语义字段中 **10 项完整可用、12 项部分可用**（补测后）。
 - **已知限制**：文档检索能取到季报/中期报告/招募说明书片段，但**跨文档误召回严重**——以章节标题检索时返回的常是其他基金的同名章节。必须做 `document_title_match` 硬校验；目标文档章节未命中时「说的 vs 做的」「叙事漂移」两条判断链路输出"无法对照"并下调结论强度，不会编造管理人表述。
 - **口径注意**：`benchmark` 需核对生效日与变更公告；场外基金（`.OF`）净值序列走业绩接口的净值族，不走 K 线接口；宏观 EDB 存在指标级权限差异；新闻检索可能夹带券商研报摘录，按 L3 二手处理。详见 `data/gateway.md` 第四节。
-- 交付前跑 `python tools/check_report.py`，输出闸通过才算完成；`python tools/validate.py` 负责仓库结构自检。
+- 首次运行本地校验脚本前需安装 `PyYAML` 依赖（`pip install -r requirements.txt` 或 `pip install pyyaml`）；仓库结构自检用 `python3 tools/validate.py`（严格模式 `python3 tools/validate.py --strict`，警告也视为失败）；交付前用 `python3 tools/check_report.py` 扫描 `runs/`，也可通过 `python3 tools/check_report.py --path <文件或目录>` 指定目标或附加 `--strict`，输出闸通过才算完成。
 - 该记录是一次性会话观测，**不是静态工具名映射**；实际调用仍以运行时 `tools/list` 探测为准。
 
 其他连接器按第 2 节授权后，走同一套第 5 节自检即可，不需要改工作流。

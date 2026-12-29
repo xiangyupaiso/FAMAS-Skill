@@ -8,7 +8,7 @@
 
 ## 语义字段
 
-`holdings` `fund_classification` `fund_nav_history` `index_quotes`
+`portfolio_input`（用户输入持仓，`source_type: user-input`，非外部 MCP 取数）`holdings`（季报披露持仓）`fund_classification` `fund_nav_history` `index_quotes`
 
 ## 计算口径
 

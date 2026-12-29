@@ -60,7 +60,6 @@ fields:
     basis: "标注交易状态（盘前/盘中/盘后/休市）"
     trust_min: L2
     source_type: structured_api
-    status: reserved
     freshness: "1d"
     provider_hints: [fund_quotes, nav_series]
   index_quotes:
@@ -75,7 +74,6 @@ fields:
     basis: "同类划分口径需显式声明"
     trust_min: L2
     source_type: structured_api
-    status: reserved
     freshness: "1d"
     provider_hints: [nav_series, fund_universe]
   holdings:
@@ -183,7 +181,6 @@ fields:
     basis: "机构名 + 版本日期"
     trust_min: L2
     source_type: structured_api
-    status: reserved
     freshness: "按发布"
     provider_hints: [research_data]
     release_note: "v2.0 L3：把假设表当成可校验对象，而非结论来源"
@@ -192,7 +189,6 @@ fields:
     basis: "公告日期 + 生效日期 + 关键条款"
     trust_min: L1
     source_type: disclosure_original
-    status: reserved
     freshness: "1d"
     provider_hints: [announcement_feed, fund_disclosure]
   dividend_history:
@@ -200,17 +196,15 @@ fields:
     basis: "除权日、每份分红金额"
     trust_min: L1
     source_type: disclosure_original
-    status: reserved
     freshness: "按事件"
     provider_hints: [fund_disclosure, corporate_actions]
   portfolio_input:
     desc: "用户输入的持仓与权重"
     basis: "代码 + 权重，合计 100%；用户数据，非外部取数"
     trust_min: L1
-    source_type: user_input
-    status: reserved
     freshness: "本次会话"
     provider_hints: [user_input]
+    source_type: "user-input"
     note: "涉及用户数据，遵循双重授权；不写入仓库"
 
   # ---- 定期报告阅读专用字段（v2.0 新增）----
