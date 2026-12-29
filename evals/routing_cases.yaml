@@ -1,0 +1,166 @@
+# FAMAS v2.0 离线路由评测集
+# 覆盖 core/router.md 中全部 24 条工作流的单意图触发、显式 ID 命中、复合意图拆解与歧义处理
+
+version: "2.0.0"
+
+single_intent_cases:
+  # --- core (4) ---
+  - id: route_core_a_single_fund
+    query: "帮我深度分析一下 005827 这只基金怎么样"
+    expected_workflow: "core/a_single_fund"
+    expected_required_params: ["fund_code"]
+  - id: route_core_b_screen
+    query: "帮我筛选基金，看看红利主题里哪只基金更合适"
+    expected_workflow: "core/b_screen"
+    expected_required_params: ["preference"]
+  - id: route_core_c_portfolio
+    query: "请帮我做一次组合诊断和持仓体检"
+    expected_workflow: "core/c_portfolio"
+    expected_required_params: ["holdings"]
+  - id: route_core_d_monitor
+    query: "帮我设置巡检并开启基金预警监控基金"
+    expected_workflow: "core/d_monitor"
+    expected_required_params: ["watchlist"]
+
+  # --- lifecycle (4) ---
+  - id: route_lifecycle_suitability_check
+    query: "我是稳健型投资者，这只基金我适合买吗，做个定投适配"
+    expected_workflow: "lifecycle/suitability_check"
+    expected_required_params: ["fund_code", "investor_profile"]
+  - id: route_lifecycle_fund_replacement
+    query: "手里这只基金要不要换基金，做一下替换评估和赎回换仓成本"
+    expected_workflow: "lifecycle/fund_replacement"
+    expected_required_params: ["held_fund", "candidate_fund", "hold_period"]
+  - id: route_lifecycle_goal_backsolve
+    query: "准备孩子 20 年后要用的教育金，帮我做个目标反推"
+    expected_workflow: "lifecycle/goal_backsolve"
+    expected_required_params: ["goal", "horizon", "risk_profile"]
+  - id: route_lifecycle_periodic_review
+    query: "对我的持仓做一次定期复查和季度体检"
+    expected_workflow: "lifecycle/periodic_review"
+    expected_required_params: ["holdings"]
+
+  # --- events (5) ---
+  - id: route_events_quarterly_holdings_review
+    query: "做一下 005827 的季报解读，看看重仓变化"
+    expected_workflow: "events/quarterly_holdings_review"
+    expected_required_params: ["fund_code", "report_period"]
+  - id: route_events_alert_reassessment
+    query: "收到异动提醒了，预警之后怎么办，请评估异动影响"
+    expected_workflow: "events/alert_reassessment"
+    expected_required_params: []
+  - id: route_events_corporate_action_impact
+    query: "这只基金公告暂停申购和限购，评估一下分红与大额赎回条款影响"
+    expected_workflow: "events/corporate_action_impact"
+    expected_required_params: ["fund_code", "event_type"]
+  - id: route_events_manager_change_impact
+    query: "005827 经理换了，基金经理离职和新增共管的影响大吗"
+    expected_workflow: "events/manager_change_impact"
+    expected_required_params: ["fund_code", "change_event"]
+  - id: route_events_periodic_report_deep_read
+    query: "帮我读半年报，这份中期报告讲了什么"
+    expected_workflow: "events/periodic_report_deep_read"
+    expected_required_params: ["fund_code", "report_type", "report_period"]
+
+  # --- research (6) ---
+  - id: route_research_share_class_breakeven
+    query: "这只基金选 A 类还是 C 类，持有多久划算"
+    expected_workflow: "research/share_class_breakeven"
+    expected_required_params: ["fund_codes", "horizon"]
+  - id: route_research_pseudo_diversification
+    query: "我买了五只基金看着分散其实集中，帮我做持仓穿透查伪分散"
+    expected_workflow: "research/pseudo_diversification"
+    expected_required_params: ["holdings"]
+  - id: route_research_skill_vs_luck
+    query: "它的业绩是运气还是能力，基准换一个还成立吗"
+    expected_workflow: "research/skill_vs_luck"
+    expected_required_params: ["fund_code"]
+  - id: route_research_sponsor_concentration
+    query: "检查我持仓是不是集中在同一家基金公司，顺便做迷你基金清盘扫描"
+    expected_workflow: "research/sponsor_concentration"
+    expected_required_params: []
+  - id: route_research_manager_narrative_drift
+    query: "基金经理说的和做的一致吗，查一下叙事漂移，上期说的现在还算数吗"
+    expected_workflow: "research/manager_narrative_drift"
+    expected_required_params: ["fund_code"]
+  - id: route_research_report_consistency_check
+    query: "这只基金有没有超仓位，符合合同吗，检查条款一致性"
+    expected_workflow: "research/report_consistency_check"
+    expected_required_params: ["fund_code", "report_period"]
+
+  # --- data-quality (2) ---
+  - id: route_dq_cross_source_verify
+    query: "两个平台数字不一样数据对不上，帮我多源校验核对一下"
+    expected_workflow: "data-quality/cross_source_verify"
+    expected_required_params: []
+  - id: route_dq_provenance_audit
+    query: "这个数字哪来的，请对这份报告做报告溯源和出处审计"
+    expected_workflow: "data-quality/provenance_audit"
+    expected_required_params: ["report_ref"]
+
+  # --- judgment (3) ---
+  - id: route_judgment_thesis_challenge
+    query: "这个结论靠谱吗，帮我做压力测试找反证，找最薄弱假设"
+    expected_workflow: "judgment/thesis_challenge"
+    expected_required_params: ["fund_code"]
+  - id: route_judgment_quarterly_calibration
+    query: "做一次季度复盘，回看一下历史结论和决策日志，看看之前判断对不对"
+    expected_workflow: "judgment/quarterly_calibration"
+    expected_required_params: ["decision_log_refs", "review_period"]
+  - id: route_judgment_institutional_evidence
+    query: "看看研报怎么说，梳理机构观点并做假设表回溯与卖方观点核对"
+    expected_workflow: "judgment/institutional_evidence"
+    expected_required_params: ["fund_code", "question"]
+
+explicit_id_cases:
+  - id: explicit_short_command
+    query: "/famas a_single_fund 005827"
+    expected_workflow: "core/a_single_fund"
+  - id: explicit_full_id
+    query: "请执行 judgment/thesis_challenge 分析 005827"
+    expected_workflow: "judgment/thesis_challenge"
+  - id: explicit_periodic_report
+    query: "/famas events/periodic_report_deep_read 005827 2026Q3"
+    expected_workflow: "events/periodic_report_deep_read"
+  - id: explicit_cross_source
+    query: "/famas cross_source_verify"
+    expected_workflow: "data-quality/cross_source_verify"
+
+composite_intent_cases:
+  - id: composite_trim_dimensions
+    query: "帮我对比这 3 只，但只看费率和经理稳定性"
+    expected_chain: ["core/b_screen"]
+    expected_trimmed_capabilities: ["cost_model", "people", "relative_compare"]
+  - id: composite_single_then_portfolio
+    query: "分析 020712 然后放进我的组合看看"
+    expected_chain: ["core/a_single_fund", "core/c_portfolio"]
+  - id: composite_alert_reassessment_include
+    query: "上次那个预警，重新评估一下"
+    expected_chain: ["events/alert_reassessment"]
+    expected_includes: ["core/a_single_fund"]
+  - id: composite_deep_read_then_challenge
+    query: "把这份年报读了，再帮我压力测试一下里面的说法"
+    expected_chain: ["events/periodic_report_deep_read", "judgment/thesis_challenge"]
+
+ambiguity_cases:
+  - id: ambiguous_tech_fund
+    query: "科技基金怎么样"
+    expected_ambiguous: true
+    expected_candidates: ["core/b_screen", "core/a_single_fund"]
+  - id: ambiguous_my_fund_no_context
+    query: "帮我看看我的基金"
+    context: {}
+    expected_ambiguous: true
+    expected_candidates: ["core/c_portfolio", "core/a_single_fund"]
+  - id: disambiguated_my_fund_with_holdings
+    query: "帮我看看我的基金"
+    context:
+      has_holdings: true
+    expected_ambiguous: false
+    expected_workflow: "core/c_portfolio"
+  - id: disambiguated_my_fund_with_single_code
+    query: "帮我看看我的基金"
+    context:
+      has_fund_code: true
+    expected_ambiguous: false
+    expected_workflow: "core/a_single_fund"

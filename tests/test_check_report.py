@@ -441,5 +441,98 @@ class TestTemplatesAndRuns(unittest.TestCase):
         )
 
 
+class TestCheckReportExtended(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.words = check_report.forbidden_words()
+
+    def scan_text(self, text: str, suffix: str = ".md") -> tuple[list[str], list[str]]:
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / f"report{suffix}"
+            p.write_text(text, encoding="utf-8")
+            return check_report.scan(p, self.words)
+
+    def test_all_28_forbidden_words_are_blocked(self) -> None:
+        self.assertGreaterEqual(len(self.words), 28)
+        for word in self.words:
+            with self.subTest(word=word):
+                errs, _ = self.scan_text(make_report(f"综合结论：{word}该基金。"))
+                self.assertTrue(any(word in e for e in errs), f"{word} not blocked: {errs}")
+
+    def test_strip_meta_does_not_exempt_empty_or_oversized_compliance_section(self) -> None:
+        # Empty compliance section
+        empty_tail = "### 九、合规闸\n\n"
+        self.assertEqual(check_report.strip_meta(make_report("正常正文。", tail=empty_tail)),
+                         make_report("正常正文。", tail=empty_tail))
+
+        # Oversized compliance section (> MAX_COMPLIANCE_SECTION_LINES)
+        many_lines = "\n".join(f"- C1 第 {i} 行 建议配置" for i in range(check_report.MAX_COMPLIANCE_SECTION_LINES + 2))
+        oversized_tail = f"### 九、合规闸\n{many_lines}\n"
+        errs, _ = self.scan_text(make_report("正常正文。", tail=oversized_tail))
+        self.assertTrue(any("禁止词命中" in e for e in errs), errs)
+
+    def test_strip_meta_handles_multiline_html_footer(self) -> None:
+        html = (
+            "<html><body>\n"
+            "<p>基金业绩来源：Wind Alice · 置信度 L2 · 2027-01-15</p>\n"
+            "<p>missing_fields: 无 · source_conflicts: 无分歧</p>\n"
+            "<h2>合规自检</h2>\n"
+            "<li>C1 禁止词扫描 0 命中（无推荐/建议配置）</li>\n"
+            "<footer>\n"
+            f"  <p>{DISCLAIMER}</p>\n"
+            "</footer>\n"
+            "</body></html>\n"
+        )
+        errs, warns = self.scan_text(html, suffix=".html")
+        self.assertEqual(errs, [])
+        self.assertEqual(warns, [])
+
+    def test_all_doc_identity_markers_accepted(self) -> None:
+        for marker in check_report.DOC_IDENTITY_MARKERS:
+            with self.subTest(marker=marker):
+                errs, _ = self.scan_text(make_report(f"引用了 §4.4 原文摘录，状态：{marker}。"))
+                self.assertEqual(errs, [])
+
+    def test_all_benchmark_markers_and_composite_benchmark_trigger(self) -> None:
+        errs_bad, _ = self.scan_text(make_report("本基金采用复合基准进行归因。"))
+        self.assertTrue(any("业绩比较基准" in e for e in errs_bad), errs_bad)
+
+        for marker in check_report.BENCHMARK_MARKERS:
+            with self.subTest(marker=marker):
+                errs_ok, _ = self.scan_text(make_report(f"本基金采用复合基准（{marker}）。"))
+                self.assertEqual(errs_ok, [])
+
+    def test_main_cli_exit_codes(self) -> None:
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            # Empty directory -> exit code 2
+            empty_dir = tmp_dir / "empty"
+            empty_dir.mkdir()
+            with mock.patch.object(sys, "argv", ["check_report.py", "--path", str(empty_dir)]):
+                self.assertEqual(check_report.main(), 2)
+
+            # Non-report file -> 0 without --strict, 2 with --strict
+            note = tmp_dir / "note.md"
+            note.write_text(f"普通文档。\n\n{DISCLAIMER}\n", encoding="utf-8")
+            with mock.patch.object(sys, "argv", ["check_report.py", "--path", str(note)]):
+                self.assertEqual(check_report.main(), 0)
+            with mock.patch.object(sys, "argv", ["check_report.py", "--path", str(note), "--strict"]):
+                self.assertEqual(check_report.main(), 2)
+
+            # Violating report -> exit code 1
+            bad = tmp_dir / "bad.md"
+            bad.write_text(make_report("强烈推荐买入该基金。"), encoding="utf-8")
+            with mock.patch.object(sys, "argv", ["check_report.py", "--path", str(bad)]):
+                self.assertEqual(check_report.main(), 1)
+
+            # Clean report -> exit code 0 with --strict
+            good = tmp_dir / "good.md"
+            good.write_text(make_report("适配度中等。"), encoding="utf-8")
+            with mock.patch.object(sys, "argv", ["check_report.py", "--path", str(good), "--strict"]):
+                self.assertEqual(check_report.main(), 0)
+
+
 if __name__ == "__main__":
     unittest.main()

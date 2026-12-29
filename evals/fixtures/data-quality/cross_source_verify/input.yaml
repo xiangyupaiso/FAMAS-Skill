@@ -1,0 +1,26 @@
+workflow_id: "data-quality/cross_source_verify"
+category: "data-quality"
+render_template: "decision_memo"
+scenario: "多源数据交叉核验（跨源数值分歧 + 单源降级披露）"
+inputs:
+  fund_code: "005827"
+  fields: ["fund_nav", "total_shares", "holder_structure"]
+  providers: ["wind", "ifind"]
+mock_blocks:
+  fund_profile:
+    fund_code: "005827"
+    fund_name: "示例蓝筹精选混合"
+  counter_evidence:
+    confidence_cap: "weak"
+source_conflicts:
+  - field: "total_shares"
+    source_a: "季报原文 L1: 12,991,292,748.11 份"
+    source_b: "结构化接口 L2: 1,299,129.2748（单位误标为份，实际为万份）"
+    resolution: "以 L1 一手披露文件为准，标记结构化接口单位口径冲突"
+missing_fields:
+  - "holder_structure"
+expected_assertions:
+  confidence_cap: "weak"
+  allows_star_rating: false
+  requires_conflict_disclosure: true
+  required_blocks: ["fund_profile", "counter_evidence", "synthesis"]

@@ -1,0 +1,33 @@
+workflow_id: "lifecycle/suitability_check"
+category: "lifecycle"
+render_template: "decision_memo"
+scenario: "投资者适当性核查（含 estimated 假设驱动成本估算 + 数据缺口披露）"
+inputs:
+  fund_code: "110022"
+  investor_profile:
+    risk_level: "稳健型"
+    horizon_years: 2
+    funding_mode: "定投"
+    max_tolerable_drawdown: -10.0
+  lens: "retail"
+mock_blocks:
+  fund_profile:
+    fund_code: "110022"
+    fund_name: "示例消费行业股票"
+    benchmark: "中证内地消费主题指数收益率×85%+中债总指数收益率×15%"
+  cost_model:
+    hidden_cost:
+      value: 0.35
+      estimated: true
+      method: "按近两期换手率与双边冲击成本 0.15% 假设驱动估算"
+  counter_evidence:
+    confidence_cap: "moderate"
+  synthesis:
+    adaptability: "低"
+missing_fields:
+  - "holder_structure"
+expected_assertions:
+  confidence_cap: "moderate"
+  allows_star_rating: true
+  requires_estimated_disclosure: true
+  required_blocks: ["fund_profile", "cost_model", "counter_evidence", "synthesis"]

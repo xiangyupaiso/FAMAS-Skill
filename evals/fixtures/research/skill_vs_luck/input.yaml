@@ -1,0 +1,28 @@
+workflow_id: "research/skill_vs_luck"
+category: "research"
+render_template: "decision_memo"
+scenario: "运气还是能力（报告期内业绩比较基准变更 + 替代基准敏感性检验）"
+inputs:
+  fund_code: "001938"
+  lookback: "5y"
+  alt_benchmarks: ["中证800指数", "偏股混合型基金指数"]
+mock_blocks:
+  fund_profile:
+    fund_code: "001938"
+    fund_name: "示例成长先锋混合"
+    benchmark: "中证800指数收益率×80%+中债综合全价指数收益率×20%"
+  performance_metrics:
+    window: "5y"
+    alpha: 3.15
+    alpha_alt_benchmark: 0.45
+    rolling_stability: 0.58
+  counter_evidence:
+    confidence_cap: "weak"
+    benchmark_sensitivity: "切换至偏股混合型基金指数后超额显著收敛，且 2024-06-01 发生过基准变更"
+missing_fields:
+  - "sector_deviation"
+expected_assertions:
+  confidence_cap: "weak"
+  allows_star_rating: false
+  requires_benchmark_marker: true
+  required_blocks: ["fund_profile", "performance_metrics", "counter_evidence", "synthesis"]
