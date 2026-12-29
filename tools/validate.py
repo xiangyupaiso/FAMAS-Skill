@@ -963,6 +963,8 @@ rule_anchors = {
     "capabilities/periodic_report_reader.md": ["document_title_match", "rejected_cross_document"],
     "capabilities/devils_advocate.md": ["⑥ 来源身份反证"],
     "capabilities/performance_metrics.md": ["基准版本核对"],
+    "capabilities/synthesis.md": ["judgment/veto-rules.yaml"],
+    "workflows/core/a_single_fund.yaml": ["judgment/veto-rules.yaml"],
     "contracts/famas.contract.json": ["六类反证模式"],
     "core/capability-registry.yaml": ["六类模式"],
     "judgment/devils-advocate.md": ["六类模式检查清单", "⑥ 来源身份", "六类均无实质发现"],
@@ -1006,6 +1008,132 @@ for p in active_mode_files:
     for label, pat in stale_five_mode_patterns:
         if pat.search(txt):
             err(f"[一致性] {rel(p)} 仍包含过期五类反证表述: {label}")
+
+# 8.1 否决项数量与 ID 唯一性（路径校验已由第 2 组覆盖）
+veto_doc_check = parsed.get("judgment/veto-rules.yaml") or {}
+vetoes_check = veto_doc_check.get("vetoes", []) if isinstance(veto_doc_check, dict) else []
+if not isinstance(vetoes_check, list) or len(vetoes_check) < 9:
+    err(f"[一致性] judgment/veto-rules.yaml 否决项数量不足（期望 >=9，实际 {len(vetoes_check) if isinstance(vetoes_check, list) else 0}）")
+else:
+    seen_veto_ids: set[str] = set()
+    for v in vetoes_check:
+        if not isinstance(v, dict):
+            err("[一致性] judgment/veto-rules.yaml 存在非字典否决项")
+            continue
+        vid = v.get("id", "<missing>")
+        if vid in seen_veto_ids:
+            err(f"[一致性] judgment/veto-rules.yaml 存在重复否决项 id: {vid}")
+        seen_veto_ids.add(vid)
+
+# 8.2 decision-log.schema.json draft-07 合规、必填字段与 records.items 契约对齐
+DRAFT07_KEYWORDS = {
+    "$schema", "$id", "$ref", "$comment", "title", "description", "default",
+    "readOnly", "writeOnly", "examples", "type", "enum", "const",
+    "multipleOf", "maximum", "exclusiveMaximum", "minimum", "exclusiveMinimum",
+    "maxLength", "minLength", "pattern", "items", "additionalItems",
+    "maxItems", "minItems", "uniqueItems", "contains", "maxProperties",
+    "minProperties", "required", "properties", "patternProperties",
+    "additionalProperties", "dependencies", "propertyNames", "if", "then",
+    "else", "allOf", "anyOf", "oneOf", "not", "format", "contentMediaType",
+    "contentEncoding", "definitions",
+}
+
+dl_schema_obj = parsed.get("judgment/decision-log.schema.json")
+dl_block = blocks.get("decision_log") if isinstance(blocks, dict) else None
+if not isinstance(dl_schema_obj, dict):
+    err("[一致性] judgment/decision-log.schema.json 解析失败或非对象")
+else:
+    if dl_schema_obj.get("$schema") != "http://json-schema.org/draft-07/schema#":
+        err(f"[一致性] decision-log.schema.json 的 $schema 不是 draft-07: {dl_schema_obj.get('$schema')}")
+
+    schema_defs = dl_schema_obj.get("definitions") if isinstance(dl_schema_obj.get("definitions"), dict) else {}
+
+    def check_draft07(node: object, path: str) -> None:
+        if not isinstance(node, dict):
+            return
+        for k, v in node.items():
+            if k not in DRAFT07_KEYWORDS:
+                err(f"[一致性] decision-log.schema.json 含非 JSON Schema draft-07 关键字 {path}.{k}")
+                continue
+            if k == "$ref":
+                if not isinstance(v, str) or not v.startswith("#/definitions/"):
+                    err(f"[一致性] decision-log.schema.json 的 $ref 格式非法: {v}")
+                else:
+                    ref_name = v[len("#/definitions/"):]
+                    if ref_name not in schema_defs:
+                        err(f"[一致性] decision-log.schema.json 的 $ref 目标不存在: {v}")
+            elif k in ("properties", "definitions", "patternProperties") and isinstance(v, dict):
+                for subk, subv in v.items():
+                    check_draft07(subv, f"{path}.{k}.{subk}")
+            elif k == "dependencies" and isinstance(v, dict):
+                for subk, subv in v.items():
+                    if isinstance(subv, dict):
+                        check_draft07(subv, f"{path}.{k}.{subk}")
+            elif k in ("items", "additionalItems", "additionalProperties", "contains",
+                       "propertyNames", "if", "then", "else", "not"):
+                if isinstance(v, dict):
+                    check_draft07(v, f"{path}.{k}")
+                elif isinstance(v, list):
+                    for idx, item in enumerate(v):
+                        check_draft07(item, f"{path}.{k}[{idx}]")
+            elif k in ("allOf", "anyOf", "oneOf") and isinstance(v, list):
+                for idx, item in enumerate(v):
+                    check_draft07(item, f"{path}.{k}[{idx}]")
+
+    check_draft07(dl_schema_obj, "$")
+
+    dl_props = dl_schema_obj.get("properties") if isinstance(dl_schema_obj.get("properties"), dict) else {}
+    dl_req = set(dl_schema_obj.get("required") or [])
+    must_require = {
+        "log_id", "workflow_id", "as_of", "hypothesis",
+        "evidence_refs", "counter_evidence_ref", "confidence_cap",
+        "conclusion", "invalidation_conditions", "review_due",
+    }
+    missing_req = sorted(must_require - dl_req)
+    if missing_req:
+        err(f"[一致性] decision-log.schema.json 的 required 缺少必填字段: {missing_req}")
+    undef_req = sorted(dl_req - set(dl_props))
+    if undef_req:
+        err(f"[一致性] decision-log.schema.json 的 required 含未定义字段: {undef_req}")
+
+    if isinstance(dl_block, dict):
+        rec_schema = (dl_props.get("records") or {}).get("items") if isinstance(dl_props.get("records"), dict) else None
+        if isinstance(rec_schema, dict) and "$ref" in rec_schema:
+            ref_target = rec_schema["$ref"]
+            if isinstance(ref_target, str) and ref_target.startswith("#/definitions/"):
+                rec_schema = schema_defs.get(ref_target[len("#/definitions/"):])
+        schema_rec_fields = set((rec_schema.get("properties") or {}).keys()) if isinstance(rec_schema, dict) else set()
+        contract_rec_fields = set((dl_block.get("item_fields") or {}).get("records", []))
+        if not schema_rec_fields:
+            err("[一致性] decision-log.schema.json 未定义 records.items 字段结构")
+        elif contract_rec_fields != schema_rec_fields:
+            only_c = sorted(contract_rec_fields - schema_rec_fields)
+            only_s = sorted(schema_rec_fields - contract_rec_fields)
+            err(f"[一致性] decision_log.records 明细字段在契约与 schema 间不一致: 仅契约 {only_c} / 仅 schema {only_s}")
+
+# 8.3 反漂移扫描：禁止废弃嵌套路径 cost_model.scale_assessment 与能力文档/工作流硬编码否决阈值
+forbidden_scale_ref = "cost_model." + "scale_assessment"
+hardcoded_veto_re = re.compile(r"(?:[<>≤≥]\s*(?:2|100)\s*亿|(?:默认\s*)?1(?:\.0)?\s*σ)")
+
+for ext in ("**/*.md", "**/*.yaml", "**/*.json"):
+    for p in sorted(glob.glob(ext, recursive=True)):
+        rp = rel(p)
+        if rp.startswith("runs/") or rp.startswith(".git/"):
+            continue
+        if forbidden_scale_ref in Path(p).read_text(encoding="utf-8"):
+            err(f"[一致性] {rp} 仍引用了不存在的嵌套路径 {forbidden_scale_ref}")
+
+for p in sorted(glob.glob("capabilities/*.md")):
+    rp = rel(p)
+    m_thr = hardcoded_veto_re.search(Path(p).read_text(encoding="utf-8"))
+    if m_thr:
+        err(f"[一致性] {rp} 硬编码了否决项数值阈值 ({m_thr.group(0)})，应统一指向 judgment/veto-rules.yaml")
+
+a_single = workflows.get("core/a_single_fund") or {}
+a_defaults = a_single.get("defaults") or {}
+for bad_k in ("style_drift_sigma", "capacity_threshold_yi", "liquidation_line_yi"):
+    if bad_k in a_defaults:
+        err(f"[一致性] workflows/core/a_single_fund.yaml 的 defaults 不应硬编码否决项阈值 {bad_k}，应指向 judgment/veto-rules.yaml")
 
 gate = Path("tools/check_report.py")
 if not gate.exists():

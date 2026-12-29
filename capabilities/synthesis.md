@@ -25,21 +25,11 @@
 
 ## 二、一票否决优先于加权评分
 
-真实投委会不是把维度打分求平均。完整规则与阈值见 `judgment/veto-rules.yaml`，以下任一项触发时，综合结论必须显式降级或标注"前提不成立"，不得被其他高分抵消：
+真实投委会不是把维度打分求平均。一票否决规则与默认阈值以 `judgment/veto-rules.yaml` 为**唯一定义源**（共 9 项：`liquidation_line`、`capacity_breach`、`manager_departure`、`style_drift`、`missing_critical_fields`、`unresolved_source_conflict`、`cross_document_recall`、`benchmark_version_change`、`report_clause_breach`）；阈值仅允许由工作流 `defaults` 覆盖，不得在能力单元或模板中硬编码。
 
-| 规则 ID | 否决项 | 触发来源 |
-|---|---|---|
-| `liquidation_line` | 规模跌破清盘线阈值（<2 亿） | `cost_model.liquidation_line_flag` |
-| `capacity_breach` | 规模突破策略容量阈值（>100 亿） | `cost_model.capacity_flag` |
-| `manager_departure` | 基金经理离任 / 共管关系重大变化 | `people.roster_changes` |
-| `style_drift` | 风格漂移超出历史中枢（默认 1σ） | `performance_metrics.style_drift_distance` |
-| `missing_critical_fields` | 关键字段大面积缺失 | `envelope.missing_fields` |
-| `unresolved_source_conflict` | 多源数据存在未解释分歧 | `envelope.source_conflicts` |
-| `cross_document_recall` | 跨文档误召回（标题与目标基金/报告期不匹配） | `periodic_report.quoted_excerpts`（结论直接判 `invalid`，剔除并标 `rejected_cross_document`） |
-| `benchmark_version_change` | 报告期内业绩比较基准发生变更但未核对版本 | `performance_metrics.benchmark_used`（跨期对照作废或降为 `weak`，并列标注新旧基准与生效日） |
-| `report_clause_breach` | 报告观测值落在合同约束之外 | `periodic_report.clause_consistency_findings`（只标需关注，不下法律判断） |
+在进入任何加权评分之前，必须逐项核对 `judgment/veto-rules.yaml` 的全部 9 项规则：任一项命中时，综合结论必须按对应 `action` 显式降级或标注"前提不成立"（跨文档误召回直接判 `invalid`），不得被其他维度高分抵消。
 
-**评分允许存在，但必须在否决项检查之后**，且说明权重与口径。结论强度不得超过 `counter_evidence.confidence_cap`；`weak` / `invalid` 时禁止输出星级与适配度分档。
+**评分允许存在，但必须在全部否决项检查通过之后**，且说明权重与口径。结论强度不得超过 `counter_evidence.confidence_cap`；`weak` / `invalid` 时禁止输出星级与适配度分档。
 
 ## 三、lens 视角切换
 
