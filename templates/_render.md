@@ -39,10 +39,10 @@
 
 | 模板 | 用途 | 主要消费方 |
 |---|---|---|
-| `rating_card.md` | 综合评级卡 | `core/a_single_fund`、`events/alert_reassessment` |
-| `screening_report.md` | 筛选 / 对比报告 | `core/b_screen`、`research/*` |
-| `portfolio_diagnosis.md` | 组合诊断报告 | `core/c_portfolio`、`lifecycle/*` |
+| `rating_card.md` | 综合评级卡 | `core/a_single_fund` |
+| `screening_report.md` | 筛选 / 对比报告 | `core/b_screen`、`research/share_class_breakeven`、`research/sponsor_concentration` |
+| `portfolio_diagnosis.md` | 组合诊断报告 | `core/c_portfolio`、`lifecycle/periodic_review`、`research/pseudo_diversification` |
 | `alert_report.md` | 监控预警报告 | `core/d_monitor` |
-| `decision_memo.md` | 四段式决策备忘（四段式框架） | `events/*`、`lifecycle/fund_replacement`、判断层场景 |
+| `decision_memo.md` | 四段式决策备忘（四段式框架） | `data-quality/cross_source_verify`、`data-quality/provenance_audit`、`events/alert_reassessment`、`events/corporate_action_impact`、`events/manager_change_impact`、`events/quarterly_holdings_review`、`judgment/institutional_evidence`、`judgment/thesis_challenge`、`lifecycle/fund_replacement`、`lifecycle/goal_backsolve`、`lifecycle/suitability_check`、`research/manager_narrative_drift`、`research/skill_vs_luck` |
 | `periodic_report_memo.md` | 定期报告阅读备忘（季报/半年报/年报） | `events/periodic_report_deep_read`、`research/report_consistency_check` |
 | `calibration_report.md` | 决策日志季度校准报告 | `judgment/quarterly_calibration` |

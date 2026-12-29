@@ -156,7 +156,7 @@ Not from stuffing sell-side research into the prompt. A skill is prompting, not 
 1. **Four-part judgement**: hypothesis → evidence → counter-evidence → invalidation conditions. Missing part 3 or 4 makes the output invalid and sends it back.
 2. **Devil's advocate**: six modes (calibre / attribution / time / structure / alternative explanation / source identity), emitting a `confidence_cap`.
 3. **Decision log**: quarterly calibration attributes error to data, calibre or framework; off disk by default, local and opt-in only.
-4. **Lenses**: `fund_manager` / `fof` / `risk` / `advisor` switch the frame, never the numbers.
+4. **Lenses**: `retail` (default) / `fund_manager` / `fof` / `risk` / `advisor` switch the frame, never the numbers.
 
 **The bolder the conclusion, the more it depends on the output gate**: `weak` and `invalid` forbid star ratings and suitability tiers entirely.
 
