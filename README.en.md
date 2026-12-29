@@ -175,12 +175,14 @@ A real end-to-end run was completed with **Wind Alice (Wind financial data)** au
 The run produced `confidence_cap = weak` (target-document section not retrieved, cross-document recall risk, unverified benchmark version, several calibre conflicts). **No star rating or suitability tier was emitted** — the judgement layer working as designed, not a broken pipeline.
 
 ```bash
-python tools/validate.py            # 9 structural check groups
-python tools/validate.py --strict   # warnings are failures
-python tools/check_report.py        # output gate for every report under runs/
+pip install -r requirements.txt                      # Install PyYAML dependency (or pip install pyyaml)
+python3 tools/validate.py                            # 10 structural & onboarding sync check groups
+python3 tools/validate.py --strict                   # warnings are failures
+python3 tools/check_report.py                        # output gate for every report under runs/
+python3 tools/check_report.py --path <PATH> --strict # scan a specific file/dir and treat warnings as failures
 ```
 
-Both checkers pass in normal and strict mode with **0 errors, 0 warnings** (87 files / 24 workflows / 11 capabilities / 38 semantic fields / 13 contract blocks / 7 templates / 11 providers / 27 forbidden terms). Negative tests inject defects and reliably fail with exit code 1.
+Both checkers pass in normal and strict mode with **0 errors, 0 warnings** (24 workflows / 11 capabilities / 38 semantic fields / 13 contract blocks / 7 templates / 11 providers / 27 forbidden terms). Negative tests inject defects and reliably fail with exit code 1.
 
 **Still bounded by external conditions**: full text of the target fund's §4.4 section, a second authorised data source (true cross-source verification), full research reports and assumption tables, and on-disk decision logs (opt-in). None of these are filled with estimates — they degrade explicitly into `missing_fields`.
 
@@ -200,10 +202,11 @@ FAMAS-Skill-v2.0/
 ├── policies/                # Compliance, trust grading, forbidden-term source of truth
 ├── triggers/                # Monitoring thresholds (not an agent)
 ├── data/                    # Gateway + semantic field dictionary + providers/ (11)
-├── tools/                   # validate.py (9 groups) + check_report.py (output gate)
+├── tools/                   # validate.py (10 groups) + check_report.py (output gate)
 ├── runs/                    # One-off real-data artefacts, never used for routing
 ├── SETUP.md                 # MCP authorisation guide
 ├── mcp.json                 # Config structure template, all ${...} placeholders
+├── requirements.txt         # Validator dependency (PyYAML)
 ├── MIGRATION.md             # v1 → v2.0 mapping and rollback
 ├── README.md                # 简体中文
 ├── AGENTS.md / .gitignore / LICENSE
