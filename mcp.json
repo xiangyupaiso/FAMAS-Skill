@@ -17,8 +17,9 @@
       "_type": "remote-http",
       "url": "https://<WIND_AIFIN_MCP_ENDPOINT>/mcp",
       "headers": {
-        "Authorization": "Bearer ${FAMAS_WIND_TOKEN}"
-      }
+        "Authorization": "Bearer ${FAMAS_WIND_AIFIN_TOKEN}"
+      },
+      "_note": "环境变量 FAMAS_WIND_AIFIN_TOKEN 对应万得 AIFin Market 平台的 API Key（公开资料中称为 WIND_API_KEY），详见 data/providers/wind-aifin.yaml 与 SETUP.md"
     },
     "tushare": {
       "_type": "stdio",
@@ -34,6 +35,11 @@
       "args": [],
       "env": {},
       "_note": "开源封装，可信度 L3，仅作补充；无 SLA、无数据再分发授权"
+    },
+    "wind-alice": {
+      "_type": "host-managed-connector",
+      "_connector_id": "wind-finance",
+      "_note": "已验证的宿主客户端内置连接器（Wind Alice 万得金融数据）；在宿主客户端完成授权与令牌管理，无需手写端点或密钥，详见 data/providers/wind-alice.yaml 与 SETUP.md 第 5.1 节"
     }
   },
   "_optional_providers": [

@@ -32,7 +32,7 @@
 ### 四、反证与四段式
 - 最薄弱假设：{{ counter_evidence.weakest_assumptions }}
 - 替代解释：{{ counter_evidence.alternative_explanations }}
-- 核心假设 / 支持证据 / 失效条件：{{ synthesis.hypothesis }} / {{ synthesis.evidence_refs }} / {{ synthesis.invalidation_conditions }}
+- 核心假设 / 支持证据 / 反证 / 失效条件：{{ synthesis.hypothesis }} / {{ synthesis.evidence_refs }} / {{ synthesis.counter_evidence }} / {{ synthesis.invalidation_conditions }}
 
 ### 五、数据缺口与来源分歧
 - 未取到字段：{{ envelope.missing_fields }}

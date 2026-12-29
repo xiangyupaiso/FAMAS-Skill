@@ -1,8 +1,8 @@
 ## 决策备忘 — {{ envelope.workflow_id }}
 
-**生成时间**：{{ envelope.generated_at }} · **视角**：{{ envelope.lens }} · **关联报告**：{{ envelope.inputs.report_ref }}
+**生成时间**：{{ envelope.generated_at }} · **视角**：{{ envelope.lens }}{% if envelope.inputs.report_ref %} · **关联报告**：{{ envelope.inputs.report_ref }}{% endif %}
 
-> 本模板承载四段式判断框架。它是 v2.0 已预留的 v2.0 接口：结构现在就生效，决策日志校准与机构语料引用在 v2.0 接入。
+> 本模板承载四段式判断框架，由早期架构基线预留接口并在当前 v2.0 判断层实装：四段式结构、决策日志校准与机构语料引用均已生效。
 
 ### 数据说明
 - 全部引用字段的来源、时点、等级见各 `evidence_refs` 标注
@@ -15,9 +15,11 @@
 {% endif %}
 
 ### 一、问题与边界
+{% if envelope.inputs.question %}
 - 本次要回答的问题：{{ envelope.inputs.question }}
-- 不在本次范围内：{{ envelope.inputs.out_of_scope }}
-- 数据时点与市场状态：{{ envelope.inputs.market_state }}
+{% endif %}
+- 不在本次范围内：{{ envelope.out_of_scope }}
+- 数据时点与市场状态：{{ envelope.market_state }}
 
 ### 二、四段式判断
 | 环节 | 内容 |
@@ -26,11 +28,14 @@
 | 支持证据 | {{ synthesis.evidence_refs }} |
 | 反证（最薄弱假设） | {{ synthesis.counter_evidence }} |
 | 失效条件 | {{ synthesis.invalidation_conditions }} |
+{% if counter_evidence %}
+- **置信度上限**：{{ counter_evidence.confidence_cap }}
+{% endif %}
 
 ### 三、一票否决项检查
 {{ synthesis.veto_checks }}
 
-### 四、适配度结论（非推荐度）
+### 四、适配度结论（非投资建议）
 - 对 {{ synthesis.suitable_for }} 的适配度：{{ synthesis.adaptability }}
 - 不适合：{{ synthesis.unsuitable_for }}
 - 风险等级 / 持有期：{{ synthesis.risk_level }} / {{ synthesis.horizon_fit }}

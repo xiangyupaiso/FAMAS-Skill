@@ -13,7 +13,7 @@ v2.0 只把定期报告当作 `holdings` 的来源，缺了「读报告」这一
 
 ## 语义字段
 
-`periodic_report_full` `manager_commentary` `portfolio_report` `financial_statements` `auditor_opinion` `report_holder_changes` `material_events` `report_fee_detail` `prospectus_terms` `narrative_history` `fund_announcements`
+`periodic_report_full` `manager_commentary` `portfolio_report` `financial_statements` `auditor_opinion` `report_holder_changes` `material_events` `report_fee_detail` `prospectus_terms` `narrative_history` `fund_announcements` `holdings` `fee_schedule`
 
 ## 按报告类型的阅读清单
 
@@ -44,9 +44,9 @@ v2.0 只把定期报告当作 `holdings` 的来源，缺了「读报告」这一
 1. **章节定位**：每个结论都能指回报告章节名与页码/段落，输出 `quoted_excerpts`
 2. **原文优先**：管理人表述、审计意见、重大事项一律原文摘录，不做评价性改写
 3. **三类对照**（只报差异，不下结论）：
-   - **说的 vs 做的**：`manager_commentary` 与 `portfolio_report` / `holdings` 对照
-   - **上期说的 vs 本期做的**：`narrative_history` 与本期实际对照
-   - **合同 vs 实际**：`prospectus_terms` 与本期投资组合对照（股票仓位上下限、港股通权限、衍生品权限、业绩基准）
+   - **说的 vs 做的**：`manager_commentary` 与 `portfolio_report` / `holdings` 对照，写入 `said_vs_done_findings`
+   - **上期说的 vs 本期做的**：`narrative_history` 与本期实际对照，写入 `cross_period_narrative_diff`
+   - **合同 vs 实际**：`prospectus_terms` 与本期投资组合对照（股票仓位上下限、港股通权限、衍生品权限、业绩基准），写入 `clause_consistency_findings`
 4. **费用交叉验证**：`report_fee_detail` 与 `fee_schedule` 口径差异，写入 `clause_consistency_findings`
 5. **滞后性**：全部标注"报告期末快照，非实时"；报告期与披露日期并列
 

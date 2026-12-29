@@ -18,6 +18,8 @@ steps:
       with: {holdings: "$inputs.holdings", lens: "retail"}
   - use: relative_compare
     with: {fund_codes: "$inputs.holdings.codes", dimensions: "auto"}
+  - use: devils_advocate
+    with: {upstream_blocks: "$steps"}
   - use: synthesis
     with: {lens: "retail", baseline_report_ref: "$inputs.baseline_report_ref", upstream_blocks: "$steps"}
 render: portfolio_diagnosis

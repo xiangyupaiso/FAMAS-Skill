@@ -22,7 +22,7 @@
 - 最新规模 / 在任经理：{{ cost_model.current_scale }} / {{ people.managers }}
 - 特殊条款：{{ fund_profile.special_clauses }}
 
-### 二、适配度结论（非推荐度）
+### 二、适配度结论（非投资建议）
 {% for a in synthesis.adaptability %}
 - {{ a.investor_type }}：适配度 {{ a.fit_level }}，依据 {{ a.rationale }}
 {% endfor %}
