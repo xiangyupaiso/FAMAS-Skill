@@ -283,6 +283,29 @@ versions = {
 for p, needle in versions.items():
     if needle not in Path(p).read_text(encoding="utf-8"):
         err(f"[文档] {p} 版本号未同步到 2.0.0")
+lenses_doc = parsed.get("judgment/lenses.yaml") or {}
+lenses_map = lenses_doc.get("lenses") if isinstance(lenses_doc, dict) else None
+valid_lenses = set(lenses_map.keys()) if isinstance(lenses_map, dict) else set()
+if not valid_lenses:
+    err("[文档] judgment/lenses.yaml 未定义 lenses 键")
+else:
+    readme_lens_patterns = {
+        "README.md": r"^\d+\.\s+\*\*视角切换\*\*.*$",
+        "README.en.md": r"^\d+\.\s+\*\*Lenses\*\*.*$",
+    }
+    for doc, pattern in readme_lens_patterns.items():
+        dtxt = Path(doc).read_text(encoding="utf-8")
+        m = re.search(pattern, dtxt, re.M)
+        if not m:
+            err(f"[文档] {doc} 未找到 lens 视角切换说明行")
+            continue
+        tokens = re.findall(r"`([^`]+)`", m.group(0))
+        if not tokens:
+            err(f"[文档] {doc} 的 lens 视角切换说明行未列出任何 lens 标识")
+            continue
+        for tok in tokens:
+            if tok not in valid_lenses:
+                err(f"[文档] {doc} 引用了未在 judgment/lenses.yaml 定义的 lens: `{tok}`")
 
 # ---------- 7 合规闸 ----------
 words = [
