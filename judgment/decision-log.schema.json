@@ -32,7 +32,6 @@
     "invalidation_conditions": {"type": "array", "items": {"type": "string"}},
     "review_due": {"type": "string", "description": "下次回看日期 YYYY-MM-DD，默认下一季度末"},
     "outcome_checked": {"type": "boolean", "default": false},
-    "triggered": {"type": "boolean", "default": false, "description": "季度回看时失效条件是否触发"},
     "calibration_notes": {"type": "string"},
     "error_layer": {"type": "string", "enum": ["none", "data", "caliber", "framework", "mixed"]},
     "deviation": {"type": "string", "description": "结论与实际观测的偏离描述，不填数值预测"},
@@ -46,7 +45,7 @@
     },
     "records": {
       "type": "array",
-      "description": "季度校准批量回看时的决策记录明细列表，供 templates/calibration_report.md 渲染",
+      "description": "季度校准批量回看时的决策记录集合，供 templates/calibration_report.md 渲染",
       "items": {"$ref": "#/definitions/calibration_record"}
     }
   },
@@ -57,8 +56,18 @@
       "required": ["log_id", "hypothesis", "invalidation_conditions", "triggered", "deviation", "error_layer"],
       "properties": {
         "log_id": {"type": "string", "description": "唯一 ID，建议 famas-<YYYYMMDD>-<序号>"},
+        "workflow_id": {"type": "string"},
+        "fund_code": {"type": "string"},
+        "as_of": {"type": "string", "description": "判断所依据数据的截止时点"},
+        "lens": {"type": "string", "enum": ["retail", "fund_manager", "fof", "risk", "advisor"]},
         "hypothesis": {"type": "string"},
+        "evidence_refs": {"type": "array", "items": {"type": "string"}, "description": "指向事实块字段的引用列表"},
+        "counter_evidence_ref": {"type": "string", "description": "指向 counter_evidence 块"},
+        "conclusion": {"type": "string", "description": "适配度结论，不含交易信号"},
         "invalidation_conditions": {"type": "array", "items": {"type": "string"}},
+        "review_due": {"type": "string", "description": "下次回看日期 YYYY-MM-DD，默认下一季度末"},
+        "outcome_checked": {"type": "boolean", "default": false},
+        "calibration_notes": {"type": "string"},
         "triggered": {"type": "boolean", "description": "失效条件是否触发"},
         "deviation": {"type": "string", "description": "结论与实际观测的偏离描述，不填数值预测"},
         "error_layer": {"type": "string", "enum": ["none", "data", "caliber", "framework", "mixed"]}

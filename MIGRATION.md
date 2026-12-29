@@ -109,7 +109,7 @@ Codex / TRAE 无需命令，直接自然语言；`core/router.md` 统一判定�
 | 能力 | 层 | 作用 |
 |---|---|---|
 | `periodic_report_reader` | fact | 季报 / 中期报告 / 年报分类型阅读，财务报表、审计意见、重大事项、条款一致性、叙事对照 |
-| `devils_advocate` | judgment | 六类反证（含来源身份反证）找最薄弱假设，输出 `confidence_cap`，是 `synthesis` 的强制前置 |
+| `devils_advocate` | judgment | 六类反证找最薄弱假设，输出 `confidence_cap`，是 `synthesis` 的强制前置 |
 
 ### 行为变化（对老用户）
 

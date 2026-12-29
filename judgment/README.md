@@ -22,7 +22,7 @@
 | 文件 | 作用 | 谁读它 |
 |---|---|---|
 | `framework.md` | 四段式规范、结论强度分级、失败模式 | `synthesis`、`judgment/*` 工作流 |
-| `devils-advocate.md` | 六类反证检查清单（含来源身份反证）与置信度上限映射 | `devils_advocate` 能力 |
+| `devils-advocate.md` | 六类反证检查清单与置信度上限映射 | `devils_advocate` 能力 |
 | `decision-log.schema.json` | 决策记录唯一 schema | `judgment/quarterly_calibration` |
 | `calibration.md` | 季度校准六步与误差三层归因 | 同上 |
 | `institutional-input.md` | 机构语料运行时检索与引用规范 | `judgment/institutional_evidence` |

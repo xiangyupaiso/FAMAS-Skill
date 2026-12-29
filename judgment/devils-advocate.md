@@ -7,11 +7,11 @@
 | 模式 | 必检项 | 数据来源 |
 |---|---|---|
 | ① 数据口径 | 复权方式、报告期、份额类别、样本窗口变化后结论是否翻转；季报快照代表性；净值/持仓是否同期 | `performance_metrics`、`periodic_report` |
-| ② 基准与归因 | 换一组业绩基准、剥离风格 β 后超额是否消失；收益是否来自行业 β 而非选股；同类分位口径；报告期内基准是否变更、跨期对照是否用了同一版本 | `performance_metrics.alpha_alt_benchmark`、`performance_metrics.benchmark_used`、`index_quotes` |
+| ② 基准与归因 | 换一组业绩基准、剥离风格 β 后超额是否消失；收益是否来自行业 β 而非选股；同类分位口径 | `performance_metrics.alpha_alt_benchmark`、`index_quotes` |
 | ③ 时间稳定性 | 1/3/5 年与滚动 12 月窗口结论是否一致；是否由单一极端区间驱动；回撤修复是否未完成 | `performance_metrics.rolling_stability` |
 | ④ 结构性 | 规模突破容量阈值、跌破清盘线、经理变更、持有人集中、风格漂移超阈值 | `cost_model.capacity_flag`、`cost_model.liquidation_line_flag`、`people.roster_changes` |
 | ⑤ 替代解释 | 同一组事实能否被更朴素的假设解释（板块行情 vs 经理能力；份额类别差异 vs 策略差异） | 全部事实块 |
-| ⑥ 来源身份反证 | 文档片段的 `title` / 主体名称 / 代码 / 报告期是否与目标一致；是否把其他基金的章节误召回为本基金证据；结构化字段的单位、量级是否明显不合理 | `periodic_report.source_doc`、`periodic_report.quoted_excerpts`、各事实块 `provenance` |
+| ⑥ 来源身份 | 文档片段的 `title` / 主体名称 / 代码 / 报告期是否与目标一致；是否把其他基金的章节误召回成本基金证据；结构化字段的单位、量级是否明显不合理 | `periodic_report.source_doc`、`periodic_report.quoted_excerpts`、各事实块 `provenance` |
 
 每类都要输出 `checked` / `finding` / `evidence_ref`；无发现写 `none_found_and_why`，并说明检索了哪些字段。
 

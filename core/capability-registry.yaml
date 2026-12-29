@@ -126,7 +126,7 @@ capabilities:
   - id: devils_advocate
     layer: judgment
     file: capabilities/devils_advocate.md
-    summary: "反证引擎：六类模式（含来源身份反证）找最薄弱假设、替代解释、失效条件与置信度上限"
+    summary: "反证引擎：六类模式找最薄弱假设、替代解释、失效条件与置信度上限"
     inputs: [upstream_blocks]
     outputs: [counter_evidence]
     requires: []
