@@ -23,7 +23,7 @@
   4. L4 -> 拒绝，输出"数据源未覆盖"
 ```
 
-取更严门槛与辅助字段边界（与 `data/gateway.md` 第三节、`core/capability-registry.yaml` 对齐）：对能力 `requires` 与 `optional_requires` 中的一般字段，能力注册表的 `capability.trust_min` 与 `data/semantic-fields.yaml` 的 `field.trust_min` **取更严者**；仅在能力显式声明 `auxiliary_l2_fields` 白名单中的 L2 辅助字段豁免升级为 L1，按 `field.trust_min`（`L2`）取数并标注 `confidence: L2`（`auxiliary_l2_fields` 禁止用于降级 L1 字段）。若可用来源等级低于有效门槛（且不满足上述 `allow_l3_fallback: true` 的 L3 条件回退），该字段跳过并列入 `missing_fields`（`optional_requires` 缺失仅提示、不阻断核心计算），不得违规降级计算后照常输出。
+取更严门槛与辅助字段边界（与 `data/gateway.md` 第三节、`core/capability-registry.yaml` 对齐）：对能力 `requires` 与 `optional_requires` 中的一般外部字段，能力注册表的 `capability.trust_min` 与 `data/semantic-fields.yaml` 的 `field.trust_min` **取更严者**；仅在能力显式声明 `auxiliary_l2_fields` 白名单中的外部 L2 辅助字段豁免升级为 L1，按 `field.trust_min`（`L2`）取数并标注 `confidence: L2`（`auxiliary_l2_fields` 禁止用于降级 L1 字段，也不得列入 `user_input` / `assumption-driven` 等非外部取数字段，后者不从 provider 取数、跳过外部选源门控）。若可用来源等级低于有效门槛（且不满足上述 `allow_l3_fallback: true` 的 L3 条件回退），该字段跳过并列入 `missing_fields`（`optional_requires` 缺失仅提示、不阻断核心计算），不得违规降级计算后照常输出。
 
 ## 三、冲突处理（硬性）
 

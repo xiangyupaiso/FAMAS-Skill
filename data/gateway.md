@@ -36,7 +36,7 @@
 ## 三、选源规则
 
 ```
-有效门槛 = 若字段列入该能力的 auxiliary_l2_fields，取 field.trust_min（豁免升级）；否则取 更严者(capability.trust_min, field.trust_min)（若一方未标注则取另一方）
+有效门槛 = 若外部字段列入该能力的 auxiliary_l2_fields，取 field.trust_min（豁免升级）；否则取 更严者(capability.trust_min, field.trust_min)（若一方未标注则取另一方）；非外部字段（user_input / assumption-driven）不参与外部选源
 源有效等级 = provider.trust_by_source_type[field.expected_source_type]（若声明）else provider.trust
 常规候选 = 已连接 && 已授权 && 该字段在 coverage 中 && 源有效等级 >= 有效门槛
 条件回退 = 当常规候选为空 && 有效门槛 == L2 && field.allow_l3_fallback == true 时，允许匹配 L3 源（强制注入 confidence: L3 与 second_hand: true）
@@ -45,8 +45,8 @@
 ```
 
 - **取更严门槛与辅助字段的适用关系**：
-  - **默认规则（取更严门槛）**：对能力 `requires` 与 `optional_requires` 中的一般字段，能力注册表的 `capability.trust_min` 与语义字段的 `field.trust_min` **取更严者**（`L1` 严于 `L2` 严于 `L3`；任一方未标注时取另一方），确保高可信度能力的核心披露字段不会被低等级源绕过。
-  - **显式辅助字段豁免（`auxiliary_l2_fields`）**：仅当某字段在 `core/capability-registry.yaml` 中显式列入该能力的 `auxiliary_l2_fields`（且字段本身 `trust_min: L2`，如 `fund_profile` 的 `fund_classification`、`cost_model` 的 `turnover_history` / `trading_costs` / `fund_classification`、`people` 的 `manager_performance`）时，豁免「取更严门槛」的 `L1` 静默升级，按 `field.trust_min`（`L2`）从已连接 L2 源取数，并在 provenance 中显式标注 `confidence: L2`；`auxiliary_l2_fields` 禁止用于降级 `trust_min: L1` 字段。
+  - **默认规则（取更严门槛）**：对能力 `requires` 与 `optional_requires` 中的一般外部字段，能力注册表的 `capability.trust_min` 与语义字段的 `field.trust_min` **取更严者**（`L1` 严于 `L2` 严于 `L3`；任一方未标注时取另一方），确保高可信度能力的核心披露字段不会被低等级源绕过。
+  - **显式辅助字段豁免（`auxiliary_l2_fields`）**：仅当某**外部 L2 字段**（`trust_min: L2` 且 `expected_source_type` 为外部类型）在 `core/capability-registry.yaml` 中显式列入该能力的 `auxiliary_l2_fields`（如 `fund_profile` 的 `fund_classification`、`cost_model` 的 `turnover_history` / `fund_classification`、`people` 的 `manager_performance`）时，豁免「取更严门槛」的 `L1` 静默升级，按 `field.trust_min`（`L2`）从已连接 L2 源取数，并在 provenance 中显式标注 `confidence: L2`；`auxiliary_l2_fields` 禁止用于降级 `trust_min: L1` 字段，也不得列入非外部取数字段（`user_input` / `assumption-driven`，如 `portfolio_input`、`trading_costs`）。
 - **同优先级确定性消歧**：仓库内 `data/providers/*.yaml` 的 `priority` 须全局唯一（由 `tools/validate.py` 强制校验）；若运行时仍出现同 `trust` 且同 `priority` 的候选源（例如本地自定义覆盖），严格按「已实测源优先（具备 `verified_on`）→ 本次会话已成功调用过的源优先 → `provider.id` 字典序升序」确定性排序，避免路由漂移。
 - 未通过过滤的字段 → 写入 `missing_fields`，依赖它的计算跳过（`optional_requires` 缺失时仅记入 `missing_fields` 提示，不阻断能力核心计算）。
 - **条件化 L3 回退（与 `policies/source-trust.md` 第二节对齐）**：默认不允许为了满足字段而降低可信度等级；**仅当全部 L1 与 L2 源均不可用，且字段在 `data/semantic-fields.yaml` 中显式声明 `trust_min: L2` 与 `allow_l3_fallback: true` 时**，才允许回退至 L3 数据源（如 AKShare），并强制注入 `confidence: L3`、`second_hand: true` 与降级提示。全部 `trust_min: L1` 字段（`allow_l3_fallback: false`）与未允许降级的 L2 字段仍严禁降级，缺失时直接写入 `missing_fields`；`L4`（模型记忆）在任何情况下均严禁作为数值来源。

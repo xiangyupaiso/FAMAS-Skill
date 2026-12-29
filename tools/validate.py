@@ -115,6 +115,11 @@ words = [
     if l.strip() and not l.strip().startswith("#")
 ]
 
+TRUST_RANK = {"L1": 1, "L2": 2, "L3": 3, "L4": 4}
+EXPECTED_SOURCE_TYPES = {"disclosure_original", "structured_api", "user_input", "assumption-driven"}
+NON_EXTERNAL_SOURCE_TYPES = {"user_input", "assumption-driven"}
+PROVIDER_SOURCE_TYPES = {"disclosure_original", "structured_api", "second_hand_news"}
+
 # ---------- 2 引用 ----------
 produced = set()
 referenced_fields: set[str] = set()
@@ -134,13 +139,27 @@ for c in caps:
             err(f"[引用] 能力 {c['id']} 的 auxiliary_l2_fields 必须为列表")
         else:
             cap_fields = set(req) | set(opt_req)
+            seen_aux: set[str] = set()
             for af in raw_aux:
+                if af in seen_aux:
+                    err(f"[引用] 能力 {c['id']} 的 auxiliary_l2_fields 重复声明字段 {af}")
+                    continue
+                seen_aux.add(af)
                 if af not in fields_def:
                     err(f"[引用] 能力 {c['id']} 的 auxiliary_l2_fields 引用了未定义语义字段 {af}")
                 elif af not in cap_fields:
                     err(f"[引用] 能力 {c['id']} 的 auxiliary_l2_fields 含未在 requires/optional_requires 声明的字段 {af}")
-                elif (fields_def.get(af) or {}).get("trust_min") != "L2":
-                    err(f"[引用] 能力 {c['id']} 的 auxiliary_l2_fields 字段 {af} 必须为 trust_min: L2（禁止用于降级 L1 字段）")
+                else:
+                    af_meta = fields_def.get(af) or {}
+                    af_est = af_meta.get("expected_source_type")
+                    af_st = af_meta.get("source_type")
+                    if af_est in NON_EXTERNAL_SOURCE_TYPES or af_st in {"assumption-driven", "user-input"}:
+                        err(
+                            f"[引用] 能力 {c['id']} 的 auxiliary_l2_fields 不得包含非外部取数字段 {af}"
+                            f"（{af_est or af_st} 不从 provider 取数，不参与外部选源门控）"
+                        )
+                    elif af_meta.get("trust_min") != "L2":
+                        err(f"[引用] 能力 {c['id']} 的 auxiliary_l2_fields 字段 {af} 必须为 trust_min: L2（禁止用于降级 L1 字段）")
     for o in c.get("outputs", []):
         produced.add(o)
         if o not in blocks:
@@ -663,11 +682,6 @@ for tpl_name, tinfo in template_info.items():
         err(f"[模板] templates/{tpl_name}.md: 条件引用的 envelope.inputs.{ck} 未在任何消费该模板的工作流 inputs 中声明")
 
 # ---------- 5 字段覆盖与可信度门控 ----------
-TRUST_RANK = {"L1": 1, "L2": 2, "L3": 3, "L4": 4}
-EXPECTED_SOURCE_TYPES = {"disclosure_original", "structured_api", "user_input", "assumption-driven"}
-NON_EXTERNAL_SOURCE_TYPES = {"user_input", "assumption-driven"}
-PROVIDER_SOURCE_TYPES = {"disclosure_original", "structured_api", "second_hand_news"}
-
 provider_list: list[tuple[str, dict]] = []
 for p in sorted(glob.glob("data/providers/*.yaml")):
     d = parsed.get(rel(p)) or {}

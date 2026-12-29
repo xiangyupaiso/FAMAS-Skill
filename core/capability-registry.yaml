@@ -19,11 +19,12 @@ trust_levels:
   L4: "模型记忆：禁止作为数值来源"
 
 # 能力门控规则（与 data/gateway.md 第三节、policies/source-trust.md 第二节对齐）：
-#   1. 默认规则（取更严门槛）：对 requires 与 optional_requires 中的一般字段，
+#   1. 默认规则（取更严门槛）：对 requires 与 optional_requires 中的一般外部字段，
 #      capability.trust_min 与 field.trust_min 取更严者（L1 > L2 > L3）；
-#   2. 显式辅助字段豁免：仅列入本能力 auxiliary_l2_fields 的 L2 字段豁免升级为 L1，
-#      按 field.trust_min（L2）正常取数并标 confidence: L2；禁止将 L1 字段列入 auxiliary_l2_fields；
-#   3. optional_requires 沿用同一门槛规则，缺失时仅记入 missing_fields 提示，不阻断核心计算。
+#   2. 显式辅助字段豁免：仅列入本能力 auxiliary_l2_fields 的外部 L2 字段豁免升级为 L1，
+#      按 field.trust_min（L2）正常取数并标 confidence: L2；禁止列入 L1 字段或非外部字段（user_input / assumption-driven）；
+#   3. 非外部字段（user_input / assumption-driven，如 portfolio_input、trading_costs）不从 provider 取数，跳过外部选源门控；
+#   4. optional_requires 沿用同一门槛规则，缺失时仅记入 missing_fields 提示，不阻断核心计算。
 trust_gating_policy: "stricter_of_capability_and_field_default; auxiliary_l2_fields_exempt_from_l1_upgrade"
 
 capabilities:
@@ -59,7 +60,7 @@ capabilities:
     inputs: [fund_code, horizon]
     outputs: [cost_model]
     requires: [fee_schedule, turnover_history, scale_history, trading_costs, fund_classification]
-    auxiliary_l2_fields: [turnover_history, trading_costs, fund_classification]
+    auxiliary_l2_fields: [turnover_history, fund_classification]
     trust_min: L1
     cache_ttl: "7d"
     parallel_safe: true
