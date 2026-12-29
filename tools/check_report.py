@@ -81,6 +81,13 @@ QUALITY_ACTION_MARKERS = (
     "处置", "action_taken", "剔除", "不进事实块", "不入结论",
     "弃用", "以一手文档为准", "采用", "降级", "待办", "标注",
 )
+MD_TABLE_SEP_RE = re.compile(
+    r"^\s*\|?(?:\s*:?-{3,}:?\s*\|)+\s*(?::?-{3,}:?\s*\|?)?\s*$"
+)
+EMPTY_ACTION_VALUES = {
+    "", "-", "--", "---", "—", "–", "/", "n/a", "na", "none", "null", "tbd",
+    "无", "暂无", "待定", "待补", "未处置", "未处理", "空",
+}
 VETO_BANNER_RE = re.compile(
     r"前提不成立(?:（一票否决）|\(一票否决\))?(?:\*\*)?\s*[:：]"
     r"|一票否决项已触发"
@@ -153,6 +160,46 @@ def strip_meta(text: str) -> str:
     return "\n".join(lines[: heading_idx + 1] + cleaned_section + lines[section_end:])
 
 
+def _split_md_row(line: str) -> list[str]:
+    s = line.strip()
+    if s.startswith("|"):
+        s = s[1:]
+    if s.endswith("|"):
+        s = s[:-1]
+    return [c.strip() for c in s.split("|")]
+
+
+def _parse_md_tables(
+    text: str,
+) -> list[tuple[list[str], list[tuple[int, list[str]]], set[int]]]:
+    """解析 Markdown 表格，返回 (header_cells, [(row_idx_1based, row_cells), ...], line_indices)。"""
+    lines = text.splitlines()
+    tables: list[tuple[list[str], list[tuple[int, list[str]]], set[int]]] = []
+    i = 0
+    while i + 1 < len(lines):
+        if "|" in lines[i] and MD_TABLE_SEP_RE.match(lines[i + 1]):
+            header = _split_md_row(lines[i])
+            used_lines = {i, i + 1}
+            rows: list[tuple[int, list[str]]] = []
+            j = i + 2
+            row_num = 1
+            while j < len(lines) and "|" in lines[j] and not MD_TABLE_SEP_RE.match(lines[j]):
+                rows.append((row_num, _split_md_row(lines[j])))
+                used_lines.add(j)
+                row_num += 1
+                j += 1
+            tables.append((header, rows, used_lines))
+            i = j
+        else:
+            i += 1
+    return tables
+
+
+def _is_empty_action_cell(cell: str) -> bool:
+    cleaned = re.sub(r"[`*_\s]+", "", cell).lower()
+    return cleaned in EMPTY_ACTION_VALUES
+
+
 def scan_text(raw: str, words: list[str]) -> tuple[list[str], list[str]]:
     errors: list[str] = []
     warnings: list[str] = []
@@ -202,14 +249,66 @@ def scan_text(raw: str, words: list[str]) -> tuple[list[str], list[str]]:
                 if not re.search(pat, hdr, re.I):
                     errors.append(f"结构化「来源分歧」表缺少必要列：{col_name}")
 
+    md_tables = _parse_md_tables(raw)
+    dqf_table_lines: set[int] = set()
+    md_header_lines: set[int] = set()
+    for header, rows, used_lines in md_tables:
+        if used_lines:
+            md_header_lines.add(min(used_lines))
+        flag_col = next(
+            (idx for idx, col in enumerate(header) if re.search(r"标记类型|flag_type|质量标记", col, re.I)),
+            None,
+        )
+        action_col = next(
+            (idx for idx, col in enumerate(header) if re.search(r"处置|处理|动作|action_taken|action|resolution", col, re.I)),
+            None,
+        )
+        if flag_col is not None:
+            dqf_table_lines |= used_lines
+            if action_col is None:
+                errors.append("结构化「数据质量标记」表缺少必要列：处置动作")
+            else:
+                for row_num, cells in rows:
+                    row_text = " ".join(cells)
+                    row_flags = [t for t in QUALITY_FLAG_TYPES if t in row_text]
+                    if not row_flags:
+                        continue
+                    action_cell = cells[action_col] if action_col < len(cells) else ""
+                    if _is_empty_action_cell(action_cell):
+                        errors.append(
+                            f"数据质量标记表第 {row_num} 行（{', '.join(row_flags)}）缺少处置动作内容"
+                        )
+        elif action_col is not None:
+            for row_num, cells in rows:
+                row_flags = [
+                    t
+                    for idx, cell in enumerate(cells)
+                    if idx != action_col
+                    for t in QUALITY_FLAG_TYPES
+                    if t in cell
+                ]
+                if not row_flags:
+                    continue
+                dqf_table_lines |= used_lines
+                action_cell = cells[action_col] if action_col < len(cells) else ""
+                if _is_empty_action_cell(action_cell):
+                    errors.append(
+                        f"数据质量标记表第 {row_num} 行（{', '.join(row_flags)}）缺少处置动作内容"
+                    )
+
+    non_dqf_table_text = "\n".join(
+        line for idx, line in enumerate(raw.splitlines())
+        if idx not in dqf_table_lines and idx not in md_header_lines
+    )
+    prose_flags = [t for t in QUALITY_FLAG_TYPES if t in non_dqf_table_text]
     found_flags = [t for t in QUALITY_FLAG_TYPES if t in raw]
     has_dqf_section = bool(re.search(r"data_quality_flags|质量标记", raw))
-    if found_flags:
-        if not any(m in raw for m in QUALITY_ACTION_MARKERS):
+    if prose_flags:
+        if not any(m in non_dqf_table_text for m in QUALITY_ACTION_MARKERS):
             errors.append(
-                f"发现数据质量标记 {found_flags}，但未说明处置动作（action_taken / 剔除 / 处置等）"
+                f"发现数据质量标记 {prose_flags}，但未说明处置动作（action_taken / 剔除 / 处置等）"
             )
-    elif not has_dqf_section:
+    elif not found_flags and not has_dqf_section:
         warnings.append("未列出质量标记段落（data_quality_flags）；若无异常应显式写「无质量标记」")
 
     # 5 文档身份校验（跨文档误召回是 invalid 级风险）
@@ -344,6 +443,22 @@ def self_test(words: list[str]) -> list[str]:
     e_unhandled, _ = scan_text(sample_unhandled_flag, words)
     if not e_unhandled:
         problems.append("自检失败：存在质量标记但无处置动作未被拦截")
+
+    # 负向样例 2b：质量表表头含「处置动作」，但 unit_mismatch 行处置为空
+    sample_empty_dqf_row = (
+        "## 基金核验报告\n"
+        "来源：持牌数据商 · 时点：2026-11-06 · 置信度 L2\n"
+        "- 未取到字段：无\n- 来源分歧：无分歧\n"
+        "#### 数据质量标记（`data_quality_flags`）\n"
+        "| 标记类型 | 字段 | 说明 | 处置动作 |\n"
+        "|---|---|---|---|\n"
+        "| `unit_mismatch` | `scale_history` | 结构化单位标份，季报原文为万份 | |\n"
+        "| `implausible_value` | `manager_roster` | 经理人数 75752 异常 | 不进事实块 |\n"
+        f"{DISCLAIMER}\n"
+    )
+    e_empty_row, _ = scan_text(sample_empty_dqf_row, words)
+    if not e_empty_row:
+        problems.append("自检失败：质量表含空处置行时被表头「处置动作」或其他行掩盖")
 
     # 负向样例 3：结构化来源分歧表缺少必要列
     sample_bad_table = (

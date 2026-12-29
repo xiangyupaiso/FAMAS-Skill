@@ -297,6 +297,47 @@ class TestCheckReportRules(unittest.TestCase):
         )
         self.assertTrue(any("来源分歧" in e for e in errs_tbl), errs_tbl)
 
+    def test_rule4_quality_table_checks_action_per_row_regardless_of_header(self) -> None:
+        for action_header in ("处置动作", "动作"):
+            for empty_val in ("", "-", "—", "无", "TBD"):
+                with self.subTest(action_header=action_header, empty_val=empty_val):
+                    table = (
+                        "#### 数据质量标记（`data_quality_flags`）\n"
+                        f"| 标记类型 | 字段 | 说明 | {action_header} |\n"
+                        "|---|---|---|---|\n"
+                        f"| `unit_mismatch` | `scale_history` | 结构化单位标份，季报原文为万份 | {empty_val} |\n"
+                        "| `implausible_value` | `manager_roster` | 经理人数 75752 异常 | 不进事实块 |"
+                    )
+                    errs, _ = self.scan_text(make_report(table, dqf_text=""))
+                    self.assertTrue(
+                        any("unit_mismatch" in e and "缺少处置动作" in e for e in errs),
+                        errs,
+                    )
+
+        # 缺少处置列本身也应报错
+        missing_col_table = (
+            "#### 数据质量标记（`data_quality_flags`）\n"
+            "| 标记类型 | 字段 | 说明 |\n"
+            "|---|---|---|\n"
+            "| `unit_mismatch` | `scale_history` | 结构化单位标份 |"
+        )
+        errs_col, _ = self.scan_text(make_report(missing_col_table, dqf_text=""))
+        self.assertTrue(any("缺少必要列：处置动作" in e for e in errs_col), errs_col)
+
+        # 所有行均填写真实处置动作时，无论表头写「处置动作」还是「动作」均应通过
+        for action_header in ("处置动作", "动作"):
+            with self.subTest(valid_action_header=action_header):
+                valid_table = (
+                    "#### 数据质量标记（`data_quality_flags`）\n"
+                    f"| 标记类型 | 字段 | 说明 | {action_header} |\n"
+                    "|---|---|---|---|\n"
+                    "| `unit_mismatch` | `scale_history` | 结构化单位标份，季报原文为万份 | 以一手文档为准 |\n"
+                    "| `implausible_value` | `manager_roster` | 经理人数 75752 异常 | 不进事实块 |"
+                )
+                errs_ok, warns_ok = self.scan_text(make_report(valid_table, dqf_text=""))
+                self.assertEqual(errs_ok, [])
+                self.assertEqual(warns_ok, [])
+
     def test_rule5_doc_identity_check_positive_and_negative(self) -> None:
         errs_bad, _ = self.scan_text(make_report("引用了 §4.4 报告期内基金投资策略和运作分析 原文摘录。"))
         self.assertTrue(any("文档身份校验" in e for e in errs_bad), errs_bad)
