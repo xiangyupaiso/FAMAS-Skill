@@ -16,7 +16,7 @@ FAMAS v2.0 一致性校验器
   5 覆盖        能力所需语义字段的 provider 覆盖（assumption-driven 允许豁免）
   6 文档        markdown 相对链接、固定免责声明、版本号一致性
   7 合规闸      禁止词表能拦截越界样例且不误杀合规样例
-  8 一致性补强  工作流版本、provider 声明自洽、规则锚点、输出闸语法、覆盖表统计
+  8 一致性补强  工作流版本、provider 声明自洽、规则锚点、输出闸语法、覆盖表统计、路由参数一致性
   9 单一入口    根 SKILL.md 存在且平台无关、三平台目录已删、双语 README 声明兼容
 
 退出码：0 = 通过；1 = 有错误；2 = --strict 且有警告。
@@ -367,6 +367,70 @@ if probe.exists():
             err(f"[一致性] 覆盖表统计不一致：声明 {declared}，实际 {actual}")
         if sum(actual) != len(fields_def):
             err(f"[一致性] 覆盖表字段数 {sum(actual)} != 语义字段字典 {len(fields_def)}")
+
+router_path = Path("core/router.md")
+if not router_path.exists():
+    err("[一致性] 缺少路由表文件 core/router.md")
+else:
+    router_txt = router_path.read_text(encoding="utf-8")
+    in_map_section = False
+    router_rows: dict[str, str] = {}
+    for line in router_txt.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("## 二、"):
+            in_map_section = True
+            continue
+        if in_map_section and stripped.startswith("## "):
+            break
+        if not in_map_section or not stripped.startswith("|"):
+            continue
+        cols = [c.strip() for c in stripped.strip("|").split("|")]
+        if len(cols) < 3:
+            continue
+        if cols[0] == "workflow_id" or all(set(c) <= {"-", ":", " "} for c in cols):
+            continue
+        wid_m = re.fullmatch(r"`([^`]+)`", cols[0])
+        wid = wid_m.group(1).strip() if wid_m else cols[0]
+        if wid in router_rows:
+            err(f"[一致性] core/router.md 映射表重复声明工作流 {wid}")
+            continue
+        router_rows[wid] = cols[2]
+
+    if not router_rows:
+        err("[一致性] core/router.md 未解析到意图 → 工作流映射表行")
+    else:
+        for wid in sorted(set(workflows) - set(router_rows)):
+            err(f"[一致性] 工作流 {wid} 未出现在 core/router.md 映射表中")
+        for wid in sorted(set(router_rows) - set(workflows)):
+            err(f"[一致性] core/router.md 引用了不存在的工作流 {wid}")
+
+        opt_note_re = re.compile(r"[（(]\s*(?:可选|optional)[^）)]*[）)]", re.I)
+        param_re = re.compile(r"`([A-Za-z_][A-Za-z_0-9]*)`")
+
+        for wid in sorted(set(workflows) & set(router_rows)):
+            cell = router_rows[wid]
+            inputs_def = workflows[wid].get("inputs") or {}
+            yaml_all = set(inputs_def.keys())
+            yaml_required = {
+                k for k, v in inputs_def.items()
+                if isinstance(v, dict) and v.get("required") is True
+            }
+
+            router_all = set(param_re.findall(cell))
+            for param in sorted(router_all - yaml_all):
+                err(f"[一致性] core/router.md 中工作流 {wid} 引用了未定义参数 {param}")
+
+            req_expr = opt_note_re.sub("", cell)
+            branches = [set(param_re.findall(b)) for b in req_expr.split("或")]
+            if len(branches) == 1:
+                router_unconditional = branches[0]
+            else:
+                router_unconditional = set.intersection(*branches) if branches else set()
+
+            for param in sorted(yaml_required - router_unconditional):
+                err(f"[一致性] core/router.md 中工作流 {wid} 遗漏必填参数 {param}")
+            for param in sorted((router_unconditional & yaml_all) - yaml_required):
+                err(f"[一致性] core/router.md 中工作流 {wid} 将可选参数 {param} 标为必填")
 
 # ---------- 9 单一入口（平台无关） ----------
 root_skill = Path("SKILL.md")
