@@ -14,7 +14,7 @@ FAMAS v2.0 一致性校验器
   3 模板        模板占位符 → 契约字段；envelope 引用 → 契约/工作流 inputs
   4 编排        include 展开（含 synthesis 抑制）、环检测、判断层顺序、render 存在
   5 覆盖        能力所需语义字段的 provider 覆盖（assumption-driven 允许豁免）
-  6 文档        markdown 相对链接、固定免责声明、版本号一致性
+  6 文档        markdown 相对链接、固定免责声明、版本号一致性、工作流清单与计数
   7 合规闸      禁止词表能拦截越界样例且不误杀合规样例
   8 一致性补强  工作流版本、provider 声明自洽、规则锚点、输出闸语法、覆盖表统计
   9 单一入口    根 SKILL.md 存在且平台无关、三平台目录已删、双语 README 声明兼容
@@ -306,6 +306,96 @@ else:
         for tok in tokens:
             if tok not in valid_lenses:
                 err(f"[文档] {doc} 引用了未在 judgment/lenses.yaml 定义的 lens: `{tok}`")
+
+# 工作流分类计数（README.md / README.en.md）与清单一致性（workflows/_schema.md / core/router.md）
+actual_cat_counts: Counter[str] = Counter()
+for wid, d in workflows.items():
+    path_cat = wid.split("/", 1)[0]
+    declared_cat = d.get("category")
+    if declared_cat and declared_cat != path_cat:
+        err(f"[文档] 工作流 {wid} 的 category ({declared_cat}) 与路径分类 ({path_cat}) 不一致")
+    actual_cat_counts[path_cat] += 1
+
+for doc in ("README.md", "README.en.md"):
+    dtxt = Path(doc).read_text(encoding="utf-8")
+    cat_rows = re.findall(
+        r"^\|\s*`([a-z0-9-]+)`\s*\|\s*(\d+)\s*\|",
+        dtxt, re.M,
+    )
+    if not cat_rows:
+        err(f"[文档] {doc} 缺少可解析的工作流分类统计表")
+    else:
+        declared_cats: dict[str, int] = {}
+        for cat, cnt_str in cat_rows:
+            if cat in declared_cats:
+                err(f"[文档] {doc} 工作流分类表重复声明分类 {cat}")
+            declared_cats[cat] = int(cnt_str)
+        for cat in sorted(set(actual_cat_counts) - set(declared_cats)):
+            err(f"[文档] {doc} 工作流分类表缺少分类 {cat}（实际 {actual_cat_counts[cat]}）")
+        for cat in sorted(set(declared_cats) - set(actual_cat_counts)):
+            err(f"[文档] {doc} 工作流分类表包含不存在的分类 {cat}（声明 {declared_cats[cat]}）")
+        for cat in sorted(set(declared_cats) & set(actual_cat_counts)):
+            if declared_cats[cat] != actual_cat_counts[cat]:
+                err(
+                    f"[文档] {doc} 分类 {cat} 工作流数量不一致："
+                    f"声明 {declared_cats[cat]}，实际 {actual_cat_counts[cat]}"
+                )
+        if sum(declared_cats.values()) != len(workflows):
+            err(
+                f"[文档] {doc} 工作流总数不一致："
+                f"分类表合计 {sum(declared_cats.values())}，实际 {len(workflows)}"
+            )
+    heading_m = re.search(r"^##\s+(\d+)\s*(?:条工作流|workflows)\b", dtxt, re.M)
+    if heading_m and int(heading_m.group(1)) != len(workflows):
+        err(
+            f"[文档] {doc} 标题工作流总数不一致："
+            f"声明 {heading_m.group(1)}，实际 {len(workflows)}"
+        )
+
+schema_txt = Path("workflows/_schema.md").read_text(encoding="utf-8")
+schema_rows = re.findall(
+    r"^\|\s*([a-z0-9-]+)\s*\((\d+)\)\s*\|\s*([^|\n]+?)\s*\|\s*$",
+    schema_txt, re.M,
+)
+if not schema_rows:
+    err("[文档] workflows/_schema.md 缺少可解析的场景清单表")
+else:
+    schema_wids: list[str] = []
+    for cat, cnt_str, names_cell in schema_rows:
+        names = re.findall(r"`([^`\s|]+)`", names_cell)
+        if len(names) != int(cnt_str):
+            err(
+                f"[文档] workflows/_schema.md 分类 {cat} 声明数量 {cnt_str} "
+                f"与列出条目数 {len(names)} 不一致"
+            )
+        for name in names:
+            schema_wids.append(f"{cat}/{name}")
+    schema_dups = sorted(w for w, c in Counter(schema_wids).items() if c > 1)
+    if schema_dups:
+        err(f"[文档] workflows/_schema.md 存在重复工作流 ID: {schema_dups}")
+    schema_set = set(schema_wids)
+    missing_schema = sorted(set(workflows) - schema_set)
+    extra_schema = sorted(schema_set - set(workflows))
+    if missing_schema:
+        err(f"[文档] workflows/_schema.md 缺少工作流: {missing_schema}")
+    if extra_schema:
+        err(f"[文档] workflows/_schema.md 包含不存在的工作流: {extra_schema}")
+
+router_txt = Path("core/router.md").read_text(encoding="utf-8")
+router_wids = re.findall(r"^\|\s*`([^`\s|]+/[^`\s|]+)`\s*\|", router_txt, re.M)
+if not router_wids:
+    err("[文档] core/router.md 缺少可解析的意图路由表")
+else:
+    router_dups = sorted(w for w, c in Counter(router_wids).items() if c > 1)
+    if router_dups:
+        err(f"[文档] core/router.md 存在重复工作流 ID: {router_dups}")
+    router_set = set(router_wids)
+    missing_router = sorted(set(workflows) - router_set)
+    extra_router = sorted(router_set - set(workflows))
+    if missing_router:
+        err(f"[文档] core/router.md 缺少工作流: {missing_router}")
+    if extra_router:
+        err(f"[文档] core/router.md 包含不存在的工作流: {extra_router}")
 
 # ---------- 7 合规闸 ----------
 words = [
