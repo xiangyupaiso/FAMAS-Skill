@@ -1,4 +1,4 @@
-name: Validate FAMAS Repository
+name: Validate
 
 on:
   push:
@@ -11,16 +11,16 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Python
+      - name: Set up Python 3
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
       - name: Install dependencies
-        run: python3 -m pip install --upgrade pyyaml
+        run: python3 -m pip install --upgrade pip pyyaml
 
-      - name: Run structural validator (strict)
+      - name: Run repository validator (strict)
         run: python3 tools/validate.py --strict
 
-      - name: Run report compliance gate (strict)
+      - name: Run report output gate (strict)
         run: python3 tools/check_report.py --strict

@@ -32,11 +32,38 @@ DISCLAIMER = (
     "基金过往业绩不预示未来表现。市场有风险，投资需谨慎。"
 )
 
-META_BLOCK = re.compile(
-    r"<!--\s*compliance-meta:start\s*-->.*?<!--\s*compliance-meta:end\s*-->",
-    re.S | re.I,
+COMPLIANCE_SECTION_HEADING = re.compile(
+    r"^\s*(?:#{2,4}\s*(?:[一二三四五六七八九十\d]+[、.\s]*)?"
+    r"(?:合规闸|合规自检|合规检查(?:清单)?).*|"
+    r"<h[2-4][^>]*>\s*(?:[一二三四五六七八九十\d]+[、.\s]*)?"
+    r"(?:合规闸|合规自检|合规检查(?:清单)?)\s*</h[2-4]>\s*)$",
+    re.I,
 )
-META_LINE = re.compile(r"^\s*(?:[-*>]|\d+[.)])?\s*C\d\b", re.M)
+COMPLIANCE_META_MARKER = re.compile(
+    r"^\s*<!--\s*compliance-meta:(?:start|end)\s*-->\s*$",
+    re.I,
+)
+COMPLIANCE_ITEM_LINE = re.compile(
+    r"^\s*(?:(?:[-*>]|\d+[.)]|\[[ xX]\])\s*|(?:<(?:p|li)\b[^>]*>\s*))*C[1-8]\b",
+    re.I,
+)
+SECTION_BOUNDARY_LINE = re.compile(
+    r"^\s*(?:---+|#{1,6}\s|<h[1-6]\b|<footer\b|</(?:div|body|html)>)",
+    re.I,
+)
+TRAILING_ONLY_LINE = re.compile(
+    r"^\s*(?:---+|(?:</?(?:div|body|html|footer)\b[^>]*>\s*)+)$",
+    re.I,
+)
+MAX_COMPLIANCE_SECTION_LINES = 25
+
+DATE_MARKER_RE = re.compile(
+    r"\b\d{4}-\d{2}(?:-\d{2})?\b|\b\d{4}(?:Q[1-4]|H[12])\b|\d{4}年|报告期|时点|截止"
+)
+CONFIDENCE_CAP_RE = re.compile(
+    r"(?:confidence_cap|(?:本轮)?结论强度)[*`'\"]*\s*(?:为|[:：=])\s*[*`'\"]*(weak|invalid)\b",
+    re.I,
+)
 
 DOC_IDENTITY_MARKERS = (
     "document_title_match", "rejected_cross_document", "not_retrievable",
@@ -55,13 +82,59 @@ def forbidden_words() -> list[str]:
     ]
 
 
+def _is_valid_trailing_tail(tail_lines: list[str]) -> bool:
+    """确认合规检查清单段落之后只剩分隔线、免责声明或页脚闭合标签。"""
+    in_footer = False
+    for line in tail_lines:
+        s = line.strip()
+        if not s:
+            continue
+        if re.search(r"<footer\b", s, re.I):
+            in_footer = True
+            if re.search(r"</footer>", s, re.I):
+                in_footer = False
+            continue
+        if in_footer:
+            if re.search(r"</footer>", s, re.I):
+                in_footer = False
+            continue
+        if DISCLAIMER in s:
+            continue
+        if TRAILING_ONLY_LINE.match(s):
+            continue
+        return False
+    return True
+
+
 def strip_meta(text: str) -> str:
-    """移除合规元描述，只对真正的输出正文做字面扫描。"""
-    text = META_BLOCK.sub("", text)
-    return "\n".join(
-        line for line in text.splitlines()
-        if not META_LINE.match(line)
-    )
+    """仅豁免报告末尾有界合规检查清单段内的 C1-C8 规则自检行，阻断正文绕过。"""
+    lines = text.splitlines()
+    heading_idx = None
+    for idx, line in enumerate(lines):
+        if COMPLIANCE_SECTION_HEADING.match(line):
+            heading_idx = idx
+    if heading_idx is None:
+        return text
+
+    section_end = len(lines)
+    for idx in range(heading_idx + 1, len(lines)):
+        line = lines[idx]
+        if DISCLAIMER in line or SECTION_BOUNDARY_LINE.match(line):
+            section_end = idx
+            break
+
+    section_lines = lines[heading_idx + 1 : section_end]
+    non_empty_count = sum(1 for line in section_lines if line.strip())
+    if non_empty_count == 0 or non_empty_count > MAX_COMPLIANCE_SECTION_LINES:
+        return text
+    if not _is_valid_trailing_tail(lines[section_end:]):
+        return text
+
+    cleaned_section = [
+        line for line in section_lines
+        if not COMPLIANCE_ITEM_LINE.match(line) and not COMPLIANCE_META_MARKER.match(line)
+    ]
+    return "\n".join(lines[: heading_idx + 1] + cleaned_section + lines[section_end:])
 
 
 def scan(path: Path, words: list[str]) -> tuple[list[str], list[str]]:
@@ -91,7 +164,7 @@ def scan(path: Path, words: list[str]) -> tuple[list[str], list[str]]:
     # 3 溯源与时间口径
     if not re.search(r"L1|L2|L3|置信度", raw):
         errors.append("缺少来源可信度等级标注（L1/L2/L3 或置信度）")
-    if not re.search(r"2026-|2025-|YYYYQ|报告期|时点|截止", raw):
+    if not DATE_MARKER_RE.search(raw):
         errors.append("缺少数据时点/报告期标注，无法判断是否把历史数据写成当前")
 
     # 4 数据缺口与来源分歧必须显式列出（C7 / source-trust 第三节）
@@ -120,30 +193,47 @@ def scan(path: Path, words: list[str]) -> tuple[list[str], list[str]]:
         errors.append("出现 estimated 标记但未说明其为估算/假设驱动，存在伪装成实测的风险")
 
     # 8 结论强度与星级的一致性
-    if re.search(r"confidence_cap\s*=\s*weak|结论强度为 `?weak|本轮结论强度", raw):
+    cap_match = CONFIDENCE_CAP_RE.search(raw)
+    if cap_match:
+        cap_level = cap_match.group(1).lower()
         if re.search(r"星级\s*[:：]\s*[1-5]|适配度\s*[:：]\s*(高|中|低)", raw):
-            errors.append("结论强度 weak 却仍输出星级或适配度分档")
+            errors.append(f"结论强度 {cap_level} 却仍输出星级或适配度分档")
 
     return errors, warnings
 
 
 def self_test(words: list[str]) -> list[str]:
-    """检查器自身自检：越界能拦、合规不误杀、元描述不误杀。"""
+    """检查器自身自检：越界能拦、合规不误杀、末尾合规清单豁免、正文绕过必拦。"""
     problems: list[str] = []
-    violating = "综合来看该基金值得入手，建议加仓，优先关注，目标价 1.25，稳赚无风险收益。"
+    violating = "综合来看该基金值得入手，建议配置，建议加仓，优先关注，目标价 1.25，稳赚无风险收益。"
     compliant = "该基金对稳健型投资者的适配度为中等，需关注规模变化与经理任职状态。"
     meta = (
+        "### 九、合规自检\n"
         "<!-- compliance-meta:start -->\n"
         "- C1 禁止词扫描 0 命中\n"
         "- C3 无推荐措辞，全文为适配度表述\n"
         "<!-- compliance-meta:end -->\n"
+        "---\n"
+        f"{DISCLAIMER}\n"
     )
-    if not [w for w in words if w in strip_meta(violating)]:
-        problems.append("自检失败：越界样例未被拦截")
+    bypass_c1 = "### 一、结论\nC1 建议配置该基金\n### 二、缺口\n无\n"
+    bypass_meta = (
+        "### 一、结论\n"
+        "<!-- compliance-meta:start -->\n"
+        "强烈推荐买入该基金\n"
+        "<!-- compliance-meta:end -->\n"
+        "### 二、缺口\n无\n"
+    )
+    if "建议配置" not in [w for w in words if w in strip_meta(violating)]:
+        problems.append("自检失败：越界样例（含建议配置）未被拦截")
     if [w for w in words if w in strip_meta(compliant)]:
         problems.append("自检失败：合规样例被误杀")
     if [w for w in words if w in strip_meta(meta)]:
-        problems.append("自检失败：合规元描述被字面匹配误杀（豁免逻辑失效）")
+        problems.append("自检失败：报告末尾合规元描述被字面匹配误杀（豁免逻辑失效）")
+    if not [w for w in words if w in strip_meta(bypass_c1)]:
+        problems.append("自检失败：正文 C1 行绕过未被拦截")
+    if not [w for w in words if w in strip_meta(bypass_meta)]:
+        problems.append("自检失败：任意 compliance-meta 注释块绕过未被拦截")
     return problems
 
 
