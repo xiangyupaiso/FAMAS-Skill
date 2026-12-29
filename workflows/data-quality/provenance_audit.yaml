@@ -5,11 +5,16 @@ category: data-quality
 intent: ["这个数字哪来的", "报告溯源", "出处审计", "可信吗", "数据可靠吗"]
 inputs:
   report_ref: {type: string, required: true, desc: "待审计报告的引用或文本"}
+  report_type: {type: string, required: false, default: "", desc: "待复核定期报告类型（quarterly / interim / annual）；留空时从 report_ref 提取"}
+  report_period: {type: string, required: false, default: "", desc: "待复核定期报告期（YYYYQn / YYYYH1 / YYYY）；留空时从 report_ref 提取"}
 defaults:
   check_provenance_completeness: true
   check_as_of_freshness: true
   check_estimated_label: true
   check_second_hand_label: true
+  check_document_title_match: true
+  check_benchmark_version: true
+  check_clause_consistency: true
 steps:
   - use: fund_profile
     with: {fund_code: "$runtime.report_fund_code"}
@@ -17,6 +22,10 @@ steps:
     with: {fund_code: "$runtime.report_fund_code", lookback: "$runtime.report_window"}
   - use: relative_compare
     with: {fund_codes: "$runtime.report_fund_codes", dimensions: "auto"}
+  - conditional:
+      when: "$inputs.report_type != '' or $inputs.report_period != ''"
+      use: periodic_report_reader
+      with: {fund_code: "$runtime.report_fund_code", report_type: "$inputs.report_type", report_period: "$inputs.report_period"}
   - use: devils_advocate
     with: {upstream_blocks: "$steps"}
   - use: synthesis
@@ -25,5 +34,8 @@ render: decision_memo
 notes:
   - "逐项核对报告中每个关键数字是否有 source + as_of + confidence，缺项列为审计发现"
   - "核对 estimated / second_hand 标记是否与实际一致；检查数据是否被表述为'当前'而实为历史"
+  - "当待审报告涉及定期报告摘录或条款一致性核验时，调用 periodic_report_reader 执行 document_title_match 校验与条款对照；不涉及时按 core/orchestrator.md 第 7 条记为合法 noop 并说明跳过原因"
+  - "闭环复核 judgment/veto-rules.yaml 全部文档身份与基准版本类否决项：跨文档误召回标记 rejected_cross_document 并触发 cross_document_recall 否决逻辑（判 invalid）；条款越界按 report_clause_breach 标注需关注事项；业绩基准变更标记 benchmark_version_break 并复核 benchmark_version_change"
+  - "devils_advocate 强制前置执行反证（含⑥来源身份反证），所有质量异常写入 envelope.data_quality_flags，超容差分歧写入 envelope.source_conflicts"
   - "输出'可追溯 / 存疑 / 无法核实'三类清单，不改写原报告结论，不替用户下判断"
   - "与 policies/compliance.md 的 C6/C7 检查清单互为校验"

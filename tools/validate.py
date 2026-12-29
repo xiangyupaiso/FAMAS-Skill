@@ -202,6 +202,8 @@ TOKEN_RE = re.compile(r"(\{%.*?%\}|\{\{.*?\}\})", re.S)
 IDENT_PATH_RE = re.compile(r"^[A-Za-z_][A-Za-z_0-9]*(?:\.[A-Za-z_][A-Za-z_0-9]*)*$")
 DOTTED_IN_EXPR_RE = re.compile(r"[A-Za-z_][A-Za-z_0-9]*(?:\.[A-Za-z_][A-Za-z_0-9]*)+")
 
+contract_defs = contract.get("$defs", {}) if isinstance(contract, dict) else {}
+
 
 def check_template_guards(path_rel: str, txt: str) -> None:
     """检查评级/适配度模板是否无条件渲染 confidence_cap 且受一票否决与 confidence_cap 抑制守卫保护。"""
@@ -242,12 +244,16 @@ def check_template_guards(path_rel: str, txt: str) -> None:
     if not has_unconditional_cap:
         err(f"[模板] {path_rel}: 含评级/适配度段落但未无条件渲染 counter_evidence.confidence_cap")
 
-
 for p in sorted(glob.glob("templates/*.md")):
     if p.endswith("_render.md"):
         continue
     tpl_name = Path(p).stem
     txt = Path(p).read_text(encoding="utf-8")
+    if tpl_name != "field_probe":
+        if "envelope.source_conflicts" not in txt:
+            err(f"[模板] {rel(p)}: 缺少 envelope.source_conflicts 渲染")
+        if "envelope.data_quality_flags" not in txt:
+            err(f"[模板] {rel(p)}: 缺少 envelope.data_quality_flags 渲染")
     has_provenance = False
     required_blocks: set[str] = set()
     conditional_blocks: set[str] = set()
@@ -388,6 +394,7 @@ for p in sorted(glob.glob("templates/*.md")):
                                 err(f"[模板] {rel(p)}: 循环集合 envelope.{prop} 未在契约 envelope.properties 中定义")
                             else:
                                 pdef = envelope_prop_defs.get(prop) or {}
+                                items_ref = ((pdef.get("items") or {}).get("$ref") if isinstance(pdef, dict) else None)
                                 if isinstance(pdef, dict) and pdef.get("items_block"):
                                     ib = pdef["items_block"]
                                     if ib not in blocks:
@@ -397,8 +404,15 @@ for p in sorted(glob.glob("templates/*.md")):
                                         record_block(ib)
                                 elif isinstance(pdef, dict) and pdef.get("item_fields"):
                                     allowed = set(pdef["item_fields"])
+                                elif isinstance(items_ref, str) and items_ref.startswith("#/$defs/"):
+                                    def_name = items_ref[len("#/$defs/"):]
+                                    def_obj = contract_defs.get(def_name)
+                                    if not isinstance(def_obj, dict) or not isinstance(def_obj.get("properties"), dict):
+                                        err(f"[模板] {rel(p)}: envelope.{prop} 指向未知或无 properties 的 $defs.{def_name}")
+                                    else:
+                                        allowed = set(def_obj["properties"].keys())
                                 else:
-                                    err(f"[模板] {rel(p)}: 循环集合 envelope.{prop} 未在契约中声明 items_block 或 item_fields")
+                                    err(f"[模板] {rel(p)}: 循环集合 envelope.{prop} 未在契约中声明 items_block、item_fields 或 $defs")
                         else:
                             err(f"[模板] {rel(p)}: 非法循环集合 {coll}")
                     elif len(cparts) == 2:
@@ -1094,6 +1108,38 @@ else:
     if extra_in_mcp:
         err(f"[一致性] mcp.json 声明了未在 data/providers/ 定义的 provider: {extra_in_mcp}")
 
+defs = contract.get("$defs", {}) if isinstance(contract, dict) else {}
+env_props_obj = (contract.get("envelope", {}) or {}).get("properties", {}) if isinstance(contract, dict) else {}
+sc_def = defs.get("source_conflict")
+if not isinstance(sc_def, dict):
+    err("[一致性] contracts/famas.contract.json 缺少 $defs.source_conflict 定义")
+else:
+    sc_req = set(sc_def.get("required", []))
+    for k in ("field", "caliber", "conflict_type", "sources", "tolerance_applied", "resolution"):
+        if k not in sc_req:
+            err(f"[一致性] $defs.source_conflict.required 缺少 {k}")
+    ct_enum = set(((sc_def.get("properties") or {}).get("conflict_type") or {}).get("enum", []))
+    for ct in ("multi_source_conflict", "same_source_conflict", "unit_mismatch", "benchmark_version_break"):
+        if ct not in ct_enum:
+            err(f"[一致性] $defs.source_conflict.conflict_type 缺少枚举值 {ct}")
+if ((env_props_obj.get("source_conflicts") or {}).get("items") or {}).get("$ref") != "#/$defs/source_conflict":
+    err("[一致性] envelope.source_conflicts 未绑定 #/$defs/source_conflict")
+
+dqf_def = defs.get("data_quality_flag")
+if not isinstance(dqf_def, dict):
+    err("[一致性] contracts/famas.contract.json 缺少 $defs.data_quality_flag 定义")
+else:
+    dqf_req = set(dqf_def.get("required", []))
+    for k in ("flag_type", "field", "detail", "action_taken"):
+        if k not in dqf_req:
+            err(f"[一致性] $defs.data_quality_flag.required 缺少 {k}")
+    ft_enum = set(((dqf_def.get("properties") or {}).get("flag_type") or {}).get("enum", []))
+    for ft in ("unit_mismatch", "unverified_metric", "rejected_cross_document", "benchmark_version_break", "implausible_value"):
+        if ft not in ft_enum:
+            err(f"[一致性] $defs.data_quality_flag.flag_type 缺少枚举值 {ft}")
+if ((env_props_obj.get("data_quality_flags") or {}).get("items") or {}).get("$ref") != "#/$defs/data_quality_flag":
+    err("[一致性] envelope.data_quality_flags 未绑定 #/$defs/data_quality_flag")
+
 rule_anchors = {
     "judgment/veto-rules.yaml": ["cross_document_recall", "benchmark_version_change"],
     "capabilities/periodic_report_reader.md": ["document_title_match", "rejected_cross_document"],
@@ -1109,9 +1155,11 @@ rule_anchors = {
     "workflows/judgment/thesis_challenge.yaml": ["check_all_modes: true", "六类反证", "来源身份"],
     "data/gateway.md": ["implausible_value", "指标级权限差异", "文档身份误召回", "已实测源优先"],
     "data/semantic-fields.yaml": ["versioning", "retrieval_granularity"],
-    "policies/source-trust.md": ["文档身份校验", "指标级无权限"],
+    "policies/source-trust.md": ["文档身份校验", "指标级无权限", "数值容差阈值表", "0.0001", "0.05", "0.01", "0.1%"],
+    "templates/_render.md": ["source_conflicts", "data_quality_flags"],
     "templates/periodic_report_memo.md": ["not_retrievable_sections"],
-    "workflows/data-quality/cross_source_verify.yaml": ["单源降级"],
+    "workflows/data-quality/cross_source_verify.yaml": ["单源降级", "lightweight", "full", "periodic_report_reader", "devils_advocate"],
+    "workflows/data-quality/provenance_audit.yaml": ["periodic_report_reader", "devils_advocate", "cross_document_recall"],
 }
 for p, needles in rule_anchors.items():
     txt = Path(p).read_text(encoding="utf-8")

@@ -30,10 +30,23 @@
 当两个及以上来源对同一指标给出不同数值：
 
 1. 先核对**口径**：统计周期、复权方式、单位、份额类别、报告期。口径不同不算冲突，需在表头分别标注。
-2. 口径一致仍不一致 → 写入 `envelope.source_conflicts`，列出每个来源的值、时点、等级。
+2. 口径一致时先比对**数值容差阈值**（下表），区分浮点/舍入精度差异与真实分歧：
+
+### 数值容差阈值表
+
+| 指标类别 | 覆盖字段示例 | 舍入容差阈值 | 说明 |
+|---|---|---|---|
+| 净值 | `fund_nav`、`fund_nav_history`（单位/累计/复权净值） | 绝对差 ≤ `0.0001` 或相对差 ≤ `0.01%` | 满足任一条件即视为舍入精度差异 |
+| 收益率与回撤 | `annual_return_*`、`alpha`、`max_drawdown` | 绝对差 ≤ `0.05` 个百分点（0.05 pp） | 统一换算为百分数口径后比较 |
+| 费率 | `fee_schedule`、`tcr_*`、管理/托管/销售服务费 | 绝对差 ≤ `0.01` 个百分点（0.01 pp） | 年化百分比口径下比较 |
+| 规模与份额 | `scale_history`、`current_scale`、份额总额 | 相对差 ≤ `0.1%` | 统一单位（亿元 / 份）后比较；量级错标归 `unit_mismatch` |
+
+- **容差内差异处理**：差异落在上述阈值内时，判定为浮点或舍入精度差异——**不写入 `envelope.source_conflicts`，不触发 `unresolved_source_conflict` 一票否决项**，按 L1 > L2 > L3 采信并**保留来源、时点与可信度等级标注**。
+- **超出容差差异处理**：差异超出上述阈值（或属于 `unit_mismatch` / `benchmark_version_break` / 同源内部口径矛盾）时，必须写入 `envelope.source_conflicts`（按 `contracts/famas.contract.json#/$defs/source_conflict` 记录 `field`、`caliber`、`conflict_type`、`sources`、`tolerance_applied`、`resolution`），列出每个来源的值、时点、等级。
+
 3. 采信顺序：L1 > L2 > L3；同等级时列出分歧，**不静默选一个**。
-4. 报告中呈现为「来源分歧」表，并说明该结论对此字段的敏感性。
-5. 关键结论所依赖的字段存在未解释分歧 → `synthesis` 的一票否决项命中，标注"前提不成立"。
+4. 报告中呈现为「来源分歧」表（列字段、口径、冲突类型、各来源取值与时点等级、容差判定与处置），并说明该结论对此字段的敏感性；质量陷阱同步写入 `envelope.data_quality_flags`。
+5. 关键结论所依赖的字段存在未解释的超容差分歧 → `synthesis` 的 `unresolved_source_conflict` 一票否决项命中，标注"前提不成立"。
 
 ## 四、标注格式
 

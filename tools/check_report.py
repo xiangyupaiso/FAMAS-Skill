@@ -73,6 +73,21 @@ DOC_IDENTITY_MARKERS = (
 BENCHMARK_MARKERS = (
     "生效日", "版本核对", "benchmark_version", "基准变更", "未核对", "versioning",
 )
+QUALITY_FLAG_TYPES = (
+    "unit_mismatch", "unverified_metric", "rejected_cross_document",
+    "benchmark_version_break", "implausible_value",
+)
+QUALITY_ACTION_MARKERS = (
+    "处置", "action_taken", "剔除", "不进事实块", "不入结论",
+    "弃用", "以一手文档为准", "采用", "降级", "待办", "标注",
+)
+MD_TABLE_SEP_RE = re.compile(
+    r"^\s*\|?(?:\s*:?-{3,}:?\s*\|)+\s*(?::?-{3,}:?\s*\|?)?\s*$"
+)
+EMPTY_ACTION_VALUES = {
+    "", "-", "--", "---", "—", "–", "/", "n/a", "na", "none", "null", "tbd",
+    "无", "暂无", "待定", "待补", "未处置", "未处理", "空",
+}
 VETO_BANNER_RE = re.compile(
     r"前提不成立(?:（一票否决）|\(一票否决\))?(?:\*\*)?\s*[:：]"
     r"|一票否决项已触发"
@@ -145,6 +160,46 @@ def strip_meta(text: str) -> str:
     return "\n".join(lines[: heading_idx + 1] + cleaned_section + lines[section_end:])
 
 
+def _split_md_row(line: str) -> list[str]:
+    s = line.strip()
+    if s.startswith("|"):
+        s = s[1:]
+    if s.endswith("|"):
+        s = s[:-1]
+    return [c.strip() for c in s.split("|")]
+
+
+def _parse_md_tables(
+    text: str,
+) -> list[tuple[list[str], list[tuple[int, list[str]]], set[int]]]:
+    """解析 Markdown 表格，返回 (header_cells, [(row_idx_1based, row_cells), ...], line_indices)。"""
+    lines = text.splitlines()
+    tables: list[tuple[list[str], list[tuple[int, list[str]]], set[int]]] = []
+    i = 0
+    while i + 1 < len(lines):
+        if "|" in lines[i] and MD_TABLE_SEP_RE.match(lines[i + 1]):
+            header = _split_md_row(lines[i])
+            used_lines = {i, i + 1}
+            rows: list[tuple[int, list[str]]] = []
+            j = i + 2
+            row_num = 1
+            while j < len(lines) and "|" in lines[j] and not MD_TABLE_SEP_RE.match(lines[j]):
+                rows.append((row_num, _split_md_row(lines[j])))
+                used_lines.add(j)
+                row_num += 1
+                j += 1
+            tables.append((header, rows, used_lines))
+            i = j
+        else:
+            i += 1
+    return tables
+
+
+def _is_empty_action_cell(cell: str) -> bool:
+    cleaned = re.sub(r"[`*_\s]+", "", cell).lower()
+    return cleaned in EMPTY_ACTION_VALUES
+
+
 def scan_text(raw: str, words: list[str]) -> tuple[list[str], list[str]]:
     errors: list[str] = []
     warnings: list[str] = []
@@ -173,11 +228,88 @@ def scan_text(raw: str, words: list[str]) -> tuple[list[str], list[str]]:
     if not DATE_MARKER_RE.search(raw):
         errors.append("缺少数据时点/报告期标注，无法判断是否把历史数据写成当前")
 
-    # 4 数据缺口与来源分歧必须显式列出（C7 / source-trust 第三节）
+    # 4 数据缺口、来源分歧与质量标记必须显式列出（C7 / source-trust 第三节 / gateway 第四节）
     if not re.search(r"missing_fields|数据缺口|未取到|未覆盖", raw):
         errors.append("未列出数据缺口（missing_fields）")
+    if re.search(r"\{\{\s*envelope\.(?:source_conflicts|data_quality_flags)\b", raw):
+        errors.append("存在未渲染的 envelope.source_conflicts / data_quality_flags 模板占位符")
+
     if not re.search(r"source_conflicts|来源分歧|口径分歧|冲突", raw):
         warnings.append("未列出来源分歧段落；若无分歧应显式写「无分歧」")
+    else:
+        m_hdr = re.search(r"^\|[^\n]*(?:冲突类型|conflict_type)[^\n]*\|$", raw, re.M)
+        if m_hdr:
+            hdr = m_hdr.group(0)
+            for col_name, pat in (
+                ("字段", r"字段|field"),
+                ("口径", r"口径|caliber"),
+                ("来源/取值", r"来源|取值|sources"),
+                ("处置", r"处置|处理|resolution"),
+            ):
+                if not re.search(pat, hdr, re.I):
+                    errors.append(f"结构化「来源分歧」表缺少必要列：{col_name}")
+
+    md_tables = _parse_md_tables(raw)
+    dqf_table_lines: set[int] = set()
+    md_header_lines: set[int] = set()
+    for header, rows, used_lines in md_tables:
+        if used_lines:
+            md_header_lines.add(min(used_lines))
+        flag_col = next(
+            (idx for idx, col in enumerate(header) if re.search(r"标记类型|flag_type|质量标记", col, re.I)),
+            None,
+        )
+        action_col = next(
+            (idx for idx, col in enumerate(header) if re.search(r"处置|处理|动作|action_taken|action|resolution", col, re.I)),
+            None,
+        )
+        if flag_col is not None:
+            dqf_table_lines |= used_lines
+            if action_col is None:
+                errors.append("结构化「数据质量标记」表缺少必要列：处置动作")
+            else:
+                for row_num, cells in rows:
+                    row_text = " ".join(cells)
+                    row_flags = [t for t in QUALITY_FLAG_TYPES if t in row_text]
+                    if not row_flags:
+                        continue
+                    action_cell = cells[action_col] if action_col < len(cells) else ""
+                    if _is_empty_action_cell(action_cell):
+                        errors.append(
+                            f"数据质量标记表第 {row_num} 行（{', '.join(row_flags)}）缺少处置动作内容"
+                        )
+        elif action_col is not None:
+            for row_num, cells in rows:
+                row_flags = [
+                    t
+                    for idx, cell in enumerate(cells)
+                    if idx != action_col
+                    for t in QUALITY_FLAG_TYPES
+                    if t in cell
+                ]
+                if not row_flags:
+                    continue
+                dqf_table_lines |= used_lines
+                action_cell = cells[action_col] if action_col < len(cells) else ""
+                if _is_empty_action_cell(action_cell):
+                    errors.append(
+                        f"数据质量标记表第 {row_num} 行（{', '.join(row_flags)}）缺少处置动作内容"
+                    )
+
+    non_dqf_table_text = "\n".join(
+        line for idx, line in enumerate(raw.splitlines())
+        if idx not in dqf_table_lines and idx not in md_header_lines
+    )
+    prose_flags = [t for t in QUALITY_FLAG_TYPES if t in non_dqf_table_text]
+    found_flags = [t for t in QUALITY_FLAG_TYPES if t in raw]
+    has_dqf_section = bool(re.search(r"data_quality_flags|质量标记", raw))
+    if prose_flags:
+        if not any(m in non_dqf_table_text for m in QUALITY_ACTION_MARKERS):
+            errors.append(
+                f"发现数据质量标记 {prose_flags}，但未说明处置动作（action_taken / 剔除 / 处置等）"
+            )
+    elif not found_flags and not has_dqf_section:
+        warnings.append("未列出质量标记段落（data_quality_flags）；若无异常应显式写「无质量标记」")
 
     # 5 文档身份校验（跨文档误召回是 invalid 级风险）
     if re.search(r"§4\.4|报告期内基金投资策略和运作分析|原文摘录|quoted_excerpts|章节", raw):
@@ -218,7 +350,7 @@ def scan(path: Path, words: list[str]) -> tuple[list[str], list[str]]:
 
 
 def self_test(words: list[str]) -> list[str]:
-    """检查器自身自检：越界能拦、合规不误杀、末尾合规清单豁免、正文绕过必拦、降级/否决抑制生效。"""
+    """检查器自身自检：越界能拦、合规不误杀、末尾合规清单豁免、正文绕过必拦、分歧表与质量标记校验及降级/否决抑制生效。"""
     problems: list[str] = []
     violating = "综合来看该基金值得入手，建议配置，建议加仓，优先关注，目标价 1.25，稳赚无风险收益。"
     compliant = "该基金对稳健型投资者的适配度为中等，需关注规模变化与经理任职状态。"
@@ -250,11 +382,103 @@ def self_test(words: list[str]) -> list[str]:
     if not [w for w in words if w in strip_meta(bypass_meta)]:
         problems.append("自检失败：任意 compliance-meta 注释块绕过未被拦截")
 
+    # 合规报告样例（无分歧、无质量标记）
+    sample_clean = (
+        "## 基金核验报告\n"
+        "来源：持牌数据商 · 时点：2026-11-06 · 置信度 L2\n"
+        "### 数据缺口、来源分歧与质量标记\n"
+        "- 未取到字段：无\n"
+        "#### 来源分歧\n无分歧\n"
+        "#### 数据质量标记（`data_quality_flags`）\n无质量标记\n"
+        f"{DISCLAIMER}\n"
+    )
+    e1, w1 = scan_text(sample_clean, words)
+    if e1 or w1:
+        problems.append(f"自检失败：合规报告样例未通过 (errors={e1}, warnings={w1})")
+
+    # 含结构化来源分歧表与 5 类质量标记的合规样例
+    sample_conflicts = (
+        "## 多源交叉校验报告\n"
+        "来源：基金定期报告（L1）与持牌数据商（L2） · 时点：2026-11-06\n"
+        "业绩比较基准已核对生效日（2026-06-01）。\n"
+        "### 数据缺口、来源分歧与质量标记\n"
+        "- 未取到字段：`turnover_history`\n"
+        "#### 来源分歧\n"
+        "| 字段 | 口径 | 冲突类型 | 各来源取值（来源 / 时点 / 等级） | 容差判定 | 处置 |\n"
+        "|---|---|---|---|---|---|\n"
+        "| `annual_return_1y` | 近1年复权回报 | `multi_source_conflict` | 源A -29.18% (2026-11-06, L2) vs 源B -28.58% (2026-11-06, L2) | 超出 0.05 pp 容差 | 并列展示，结论降级为 weak |\n"
+        "#### 数据质量标记（`data_quality_flags`）\n"
+        "| 标记类型 | 字段 | 说明 | 处置动作 |\n"
+        "|---|---|---|---|\n"
+        "| `unit_mismatch` | `scale_history` | 结构化单位标份，季报原文为万份 | 以一手文档为准 |\n"
+        "| `unverified_metric` | `holdings` | 持股集中度口径未明 | 不入结论 |\n"
+        "| `rejected_cross_document` | `manager_commentary` | 命中其他基金章节 | 剔除并触发 cross_document_recall |\n"
+        "| `benchmark_version_break` | `benchmark` | 报告期内基准调整 | 跨期对照降级为 weak |\n"
+        "| `implausible_value` | `manager_roster` | 经理人数 75752 异常 | 不进事实块 |\n"
+        f"{DISCLAIMER}\n"
+    )
+    e2, w2 = scan_text(sample_conflicts, words)
+    if e2 or w2:
+        problems.append(f"自检失败：含分歧与质量标记样例未通过 (errors={e2}, warnings={w2})")
+
+    # 负向样例 1：缺少质量标记段落
+    sample_no_dqf = (
+        "## 基金核验报告\n"
+        "来源：持牌数据商 · 时点：2026-11-06 · 置信度 L2\n"
+        "- 未取到字段：无\n- 来源分歧：无分歧\n"
+        f"{DISCLAIMER}\n"
+    )
+    _, w_no_dqf = scan_text(sample_no_dqf, words)
+    if not w_no_dqf:
+        problems.append("自检失败：缺少 data_quality_flags 段落未被告警")
+
+    # 负向样例 2：出现质量标记却无处置动作
+    sample_unhandled_flag = (
+        "## 基金核验报告\n"
+        "来源：持牌数据商 · 时点：2026-11-06 · 置信度 L2\n"
+        "- 未取到字段：无\n- 来源分歧：无分歧\n"
+        "- 发现 implausible_value 异常数值\n"
+        f"{DISCLAIMER}\n"
+    )
+    e_unhandled, _ = scan_text(sample_unhandled_flag, words)
+    if not e_unhandled:
+        problems.append("自检失败：存在质量标记但无处置动作未被拦截")
+
+    # 负向样例 2b：质量表表头含「处置动作」，但 unit_mismatch 行处置为空
+    sample_empty_dqf_row = (
+        "## 基金核验报告\n"
+        "来源：持牌数据商 · 时点：2026-11-06 · 置信度 L2\n"
+        "- 未取到字段：无\n- 来源分歧：无分歧\n"
+        "#### 数据质量标记（`data_quality_flags`）\n"
+        "| 标记类型 | 字段 | 说明 | 处置动作 |\n"
+        "|---|---|---|---|\n"
+        "| `unit_mismatch` | `scale_history` | 结构化单位标份，季报原文为万份 | |\n"
+        "| `implausible_value` | `manager_roster` | 经理人数 75752 异常 | 不进事实块 |\n"
+        f"{DISCLAIMER}\n"
+    )
+    e_empty_row, _ = scan_text(sample_empty_dqf_row, words)
+    if not e_empty_row:
+        problems.append("自检失败：质量表含空处置行时被表头「处置动作」或其他行掩盖")
+
+    # 负向样例 3：结构化来源分歧表缺少必要列
+    sample_bad_table = (
+        "## 基金核验报告\n"
+        "来源：持牌数据商 · 时点：2026-11-06 · 置信度 L2\n"
+        "- 未取到字段：无\n"
+        "| 字段 | 冲突类型 |\n|---|---|\n| nav | multi_source_conflict |\n"
+        "#### 数据质量标记\n无质量标记\n"
+        f"{DISCLAIMER}\n"
+    )
+    e_bad_tbl, _ = scan_text(sample_bad_table, words)
+    if not e_bad_tbl:
+        problems.append("自检失败：不完整的来源分歧表未被拦截")
+
     base_report = (
         "## 基金测试报告\n"
         "- 数据时点：来源：测试接口 · 时点：2026-09-30 · 等级：L2\n"
         "- 未取到字段：无\n"
         "- 来源分歧：无\n"
+        "- 数据质量标记：无质量标记\n"
         f"{DISCLAIMER}\n"
     )
     weak_with_rating = base_report + "- 置信度上限：weak\n- 星级：4\n"

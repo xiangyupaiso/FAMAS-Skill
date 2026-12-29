@@ -27,6 +27,51 @@
         "window": {"type": "string"},
         "provenance": {"$ref": "#/$defs/provenance"}
       }
+    },
+    "source_conflict": {
+      "type": "object",
+      "required": ["field", "caliber", "conflict_type", "sources", "tolerance_applied", "resolution"],
+      "properties": {
+        "field": {"type": "string", "description": "发生分歧的语义字段或指标名"},
+        "caliber": {"type": "string", "description": "对齐后的口径说明（周期/复权/单位/份额类别/报告期）"},
+        "conflict_type": {
+          "type": "string",
+          "enum": ["multi_source_conflict", "same_source_conflict", "unit_mismatch", "benchmark_version_break"],
+          "description": "分歧分类：多源分歧 / 同源内部分歧 / 单位错标 / 基准版本断层"
+        },
+        "sources": {
+          "type": "array",
+          "minItems": 1,
+          "description": "各来源取值明细，不得静默省略",
+          "items": {
+            "type": "object",
+            "required": ["provider", "value", "as_of", "confidence"],
+            "properties": {
+              "provider": {"type": "string", "description": "数据来源机构或厂商名"},
+              "value": {"type": ["number", "string", "null"], "description": "该来源给出的取值"},
+              "unit": {"type": "string", "description": "该来源标注的单位"},
+              "as_of": {"type": "string", "description": "数据时点 YYYY-MM-DD 或 YYYYQn"},
+              "confidence": {"type": "string", "enum": ["L1", "L2", "L3"], "description": "可信度等级，见 policies/source-trust.md"}
+            }
+          }
+        },
+        "tolerance_applied": {"type": "string", "description": "适用的数值容差规则与阈值，见 policies/source-trust.md 第三节"},
+        "resolution": {"type": "string", "description": "处置方式与结论敏感性说明（不静默采信）"}
+      }
+    },
+    "data_quality_flag": {
+      "type": "object",
+      "required": ["flag_type", "field", "detail", "action_taken"],
+      "properties": {
+        "flag_type": {
+          "type": "string",
+          "enum": ["unit_mismatch", "unverified_metric", "rejected_cross_document", "benchmark_version_break", "implausible_value"],
+          "description": "数据质量标记类型，见 data/gateway.md 第四节"
+        },
+        "field": {"type": "string", "description": "触发质量标记的语义字段或章节名"},
+        "detail": {"type": "string", "description": "异常或口径陷阱的具体观测说明"},
+        "action_taken": {"type": "string", "description": "已执行的处置动作（如剔除、以一手文档为准、不进事实块、降级为 weak/invalid）"}
+      }
     }
   },
 
@@ -45,7 +90,16 @@
       },
       "blocks": {"type": "object", "description": "本次 DAG 产出的能力输出块，键为能力 id"},
       "missing_fields": {"type": "array", "items": {"type": "string"}, "description": "未取到的语义字段，必须在报告中显式列出"},
-      "source_conflicts": {"type": "array", "description": "多源分歧，见 policies/source-trust.md"},
+      "source_conflicts": {
+        "type": "array",
+        "items": {"$ref": "#/$defs/source_conflict"},
+        "description": "多源或同源超容差分歧明细，见 policies/source-trust.md 第三节"
+      },
+      "data_quality_flags": {
+        "type": "array",
+        "items": {"$ref": "#/$defs/data_quality_flag"},
+        "description": "数据质量与口径陷阱标记清单，见 data/gateway.md 第四节"
+      },
       "alerts": {"type": "array", "items_block": "alert", "description": "监控巡检触发的预警列表，元素结构见 blocks.alert"},
       "alert_summary": {"type": "object", "description": "监控巡检的预警计数：high / medium / low"},
       "last_check": {"type": "string", "description": "上次巡检时间（由宿主调度器注入）"},
