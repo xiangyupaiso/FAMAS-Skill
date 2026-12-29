@@ -11,6 +11,17 @@ defaults:
   attribute_error_source: true
   update_invalidation_conditions: true
   local_only: true
+state_cli:
+  entry: "tools/state_cli.py"
+  default_state_dir: "~/.famas/"
+  env_override: "FAMAS_STATE_DIR"
+  ledger_file: "decision_log.jsonl"
+  subcommands:
+    verify_chain: "python3 tools/state_cli.py decision verify"
+    query_due: "python3 tools/state_cli.py decision query --review-due <YYYY-MM-DD>"
+    diff_records: "python3 tools/state_cli.py decision diff --fund-code <fund_code>"
+    append_record: "python3 tools/state_cli.py decision append --input <record.json>"
+  outputs: ["verified", "decision_log_refs", "records", "head_hash"]
 runtime_blocks: [decision_log]
 steps:
   - loop:
