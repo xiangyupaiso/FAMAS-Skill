@@ -37,8 +37,6 @@ coverage:
   - fund_nav
   - fund_nav_history
   - index_quotes
-  - fee_schedule
-  - fund_announcements
   - policy_text
 
 tool_names: "runtime-discovered via tools/list"

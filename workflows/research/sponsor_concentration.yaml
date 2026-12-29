@@ -6,6 +6,9 @@ intent: ["同一家基金公司", "管理人集中度", "迷你基金", "清盘�
 inputs:
   holdings: {type: list, required: false}
   sponsor: {type: string, required: false, desc: "按指定基金公司扫描全产品线"}
+required_any_of:
+  - [holdings]
+  - [sponsor]
 defaults:
   liquidation_line_yi: 2
   capacity_threshold_yi: 100
@@ -16,10 +19,13 @@ steps:
   - conditional:
       when: "$inputs.holdings != null"
       use: portfolio_view
-  - use: cost_model
-    with: {horizon: 3}
+  - loop:
+      over: "$steps.universe_scan.candidate_pool"
+      use: cost_model
+      with: {horizon: 3}
+      as: sponsor_costs
   - use: relative_compare
-    with: {fund_codes: "$steps.universe_scan.candidate_pool.top_n_codes", dimensions: ["cost", "manager"]}
+    with: {fund_codes: "$steps.universe_scan.candidate_pool", dimensions: ["cost", "manager"]}
   - use: devils_advocate
     with: {upstream_blocks: "$steps"}
   - use: synthesis

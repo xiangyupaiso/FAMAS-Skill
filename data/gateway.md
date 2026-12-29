@@ -24,7 +24,7 @@
 1 收集请求    汇总本次 DAG 所有能力的 requires 与 optional_requires，去重（optional_requires 缺失时仅记入 missing_fields 提示，不阻断能力核心计算）
 2 选源        按 provider.priority 与字段 trust_min 过滤；未连接/未授权/scope 不足的源剔除
 3 探测        对候选源调用 tools/list，取得本次会话真实可用的工具清单
-4 映射        按 capability_hints 与工具描述，生成 语义字段 -> 工具名 + 参数 的临时映射表
+4 映射        按受控词表（data/semantic-fields.yaml#capability_vocabulary）对齐的 provider_hints / capability_hints 与工具描述，生成 语义字段 -> 工具名 + 参数 的临时映射表
 5 取数        执行调用；口径归一（单位、复权、频率、报告期、份额类别、时区）
 6 质检        冲突检测、时效校验、provenance 注入 -> 输出事实块
 ```
@@ -40,13 +40,14 @@
 源有效等级 = provider.trust_by_source_type[field.expected_source_type]（若声明）else provider.trust
 常规候选 = 已连接 && 已授权 && 该字段在 coverage 中 && 源有效等级 >= 有效门槛
 条件回退 = 当常规候选为空 && 有效门槛 == L2 && field.allow_l3_fallback == true 时，允许匹配 L3 源（强制注入 confidence: L3 与 second_hand: true）
-排序 = 源有效等级升序(L1 优先) -> provider.priority 升序 -> 本次会话已成功调用过的源优先
+排序 = 源有效等级升序(L1 优先) -> provider.priority 升序 -> 已实测源优先（具备 verified_on） -> 本次会话已成功调用过的源优先 -> provider.id 字典序升序
 执行 = 取首个；多源交叉校验时取全部合格候选；失败则按降级路径尝试次优源
 ```
 
 - **取更严门槛与辅助字段的适用关系**：
   - **默认规则（取更严门槛）**：对能力 `requires` 与 `optional_requires` 中的一般字段，能力注册表的 `capability.trust_min` 与语义字段的 `field.trust_min` **取更严者**（`L1` 严于 `L2` 严于 `L3`；任一方未标注时取另一方），确保高可信度能力的核心披露字段不会被低等级源绕过。
   - **显式辅助字段豁免（`auxiliary_l2_fields`）**：仅当某字段在 `core/capability-registry.yaml` 中显式列入该能力的 `auxiliary_l2_fields`（且字段本身 `trust_min: L2`，如 `fund_profile` 的 `fund_classification`、`cost_model` 的 `turnover_history` / `trading_costs` / `fund_classification`、`people` 的 `manager_performance`）时，豁免「取更严门槛」的 `L1` 静默升级，按 `field.trust_min`（`L2`）从已连接 L2 源取数，并在 provenance 中显式标注 `confidence: L2`；`auxiliary_l2_fields` 禁止用于降级 `trust_min: L1` 字段。
+- **同优先级确定性消歧**：仓库内 `data/providers/*.yaml` 的 `priority` 须全局唯一（由 `tools/validate.py` 强制校验）；若运行时仍出现同 `trust` 且同 `priority` 的候选源（例如本地自定义覆盖），严格按「已实测源优先（具备 `verified_on`）→ 本次会话已成功调用过的源优先 → `provider.id` 字典序升序」确定性排序，避免路由漂移。
 - 未通过过滤的字段 → 写入 `missing_fields`，依赖它的计算跳过（`optional_requires` 缺失时仅记入 `missing_fields` 提示，不阻断能力核心计算）。
 - **条件化 L3 回退（与 `policies/source-trust.md` 第二节对齐）**：默认不允许为了满足字段而降低可信度等级；**仅当全部 L1 与 L2 源均不可用，且字段在 `data/semantic-fields.yaml` 中显式声明 `trust_min: L2` 与 `allow_l3_fallback: true` 时**，才允许回退至 L3 数据源（如 AKShare），并强制注入 `confidence: L3`、`second_hand: true` 与降级提示。全部 `trust_min: L1` 字段（`allow_l3_fallback: false`）与未允许降级的 L2 字段仍严禁降级，缺失时直接写入 `missing_fields`；`L4`（模型记忆）在任何情况下均严禁作为数值来源。
 - **混合可信度 provider**（2026-11-07 首跑新增，全量推广）：同一连接器可同时提供一手披露文件与结构化接口。选源时根据字段的 `expected_source_type` 匹配 provider 的 `trust_by_source_type` 对应等级，而不是按 `trust` 整体值一刀切。例：公告 / 定期报告 / 招募说明书 / 官方政策原文走 `disclosure_original: L1`，档案 / 净值 / 业绩 / 持仓 / 筛选 / 宏观等结构化接口走 `structured_api: L2`，媒体转述与研报摘录走 `second_hand_news: L3`。未实测核验的 L2 数据源在声明 `disclosure_original: L1` 时，运行时仍须受 `document_title_match` 校验与 `rejected_cross_document` 否决项约束，若实际返回非一手摘要须自动降标为 `L2` 或 `L3`。
@@ -122,10 +123,11 @@ method       计算方法与参数假设
 
 ## 七、新增数据源（换源不改工作流）
 
-1. 在 `data/providers/` 新增一个 YAML，声明 `id`、`auth`、`trust`、`priority`、`capability_hints`、`coverage`
-2. 在 `mcp.json` 模板里加一段占位配置，在 `SETUP.md` 补一节登录引导
-3. 首启自检（`data-quality/cross_source_verify` 轻量模式）确认字段覆盖
-4. **不需要改动任何工作流、能力单元、模板或合规文件**
+1. 在 `data/providers/` 新增一个 YAML，声明 `id`、`auth`、`trust`、`priority`、`capability_hints`、`coverage`；其中 `capability_hints` 必须取自 `data/semantic-fields.yaml` 的受控词表 `capability_vocabulary`，且需与 `coverage` 字段的 `provider_hints` 保持非空交集、不留悬空提示
+2. 运行 `python tools/validate.py --strict` 校验受控词表、覆盖交集与引用一致性
+3. 在 `mcp.json` 模板里加一段占位配置，在 `SETUP.md` 补一节登录引导
+4. 首启自检（`data-quality/cross_source_verify` 轻量模式）确认字段覆盖
+5. **不需要改动任何工作流、能力单元、模板或合规文件**
 
 ---
 
