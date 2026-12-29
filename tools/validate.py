@@ -737,20 +737,24 @@ def run_validation(root: Path = ROOT) -> tuple[list[str], list[str], dict[str, i
                 if f in (pdata.get("coverage") or [])
             ]
             eligible: list[str] = []
+            ineligible: list[tuple[str, str]] = []
             for pid, pdata in covering:
                 eff_trust = provider_effective_trust(pdata, meta)
                 if TRUST_ORDER[eff_trust] <= TRUST_ORDER[eff_min]:
                     eligible.append(pid)
                 else:
+                    ineligible.append((pid, eff_trust))
+            if covering and not eligible:
+                for pid, eff_trust in ineligible:
                     warn(
                         f"[覆盖] provider {pid} 声明覆盖 {f}，但有效可信度 {eff_trust} "
                         f"低于门控要求 {eff_min}"
                     )
-            if f in needed_required and covering and not eligible:
-                err(
-                    f"[覆盖] 必需语义字段 {f} 要求可信度 >= {eff_min}，"
-                    f"但严格/混合模式下可用源数为 0（声明覆盖: {[pid for pid, _ in covering]}）"
-                )
+                if f in needed_required:
+                    err(
+                        f"[覆盖] 必需语义字段 {f} 要求可信度 >= {eff_min}，"
+                        f"但严格/混合模式下可用源数为 0（声明覆盖: {[pid for pid, _ in covering]}）"
+                    )
 
         # ---------- 6 文档 ----------
         for doc in sorted(glob.glob("**/*.md", recursive=True)):

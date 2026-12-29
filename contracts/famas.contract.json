@@ -46,6 +46,7 @@
       "blocks": {"type": "object", "description": "本次 DAG 产出的能力输出块，键为能力 id"},
       "missing_fields": {"type": "array", "items": {"type": "string"}, "description": "未取到的语义字段，必须在报告中显式列出"},
       "source_conflicts": {"type": "array", "description": "多源分歧，见 policies/source-trust.md"},
+      "data_quality_flags": {"type": "array", "description": "数据质量异常标记汇总（如 implausible_value、unit_mismatch、unverified_metric、rejected_cross_document），见 data/gateway.md"},
       "alerts": {"type": "array", "items_block": "alert", "description": "监控巡检触发的预警列表，元素结构见 blocks.alert"},
       "alert_summary": {"type": "object", "description": "监控巡检的预警计数：high / medium / low"},
       "last_check": {"type": "string", "description": "上次巡检时间（由宿主调度器注入）"},

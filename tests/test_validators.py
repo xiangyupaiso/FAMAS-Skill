@@ -782,12 +782,11 @@ class TestStaticValidator(unittest.TestCase):
             errors,
         )
 
-    def test_real_repo_catches_known_six_defect_classes(self) -> None:
-        """确认新规则在当前主仓库上仍能拦截尚未修复的历史盲区（已修复项由夹具单测覆盖）。"""
+    def test_real_repo_passes_strict_validation(self) -> None:
+        """确认同步契约、来源声明与报告产物后，主仓库可通过全部静态与输出闸严格校验。"""
         errors, warnings, _ = validate.run_validation(ROOT)
-        self.assertTrue(any("可用源数为 0" in e for e in errors), errors)
-        self.assertTrue(any("data_quality_flags" in e for e in errors), errors)
-        self.assertTrue(any("低于门控要求" in w for w in warnings), warnings)
+        self.assertEqual(errors, [], f"unexpected errors: {errors}")
+        self.assertEqual(warnings, [], f"unexpected warnings: {warnings}")
 
 
 class TestCheckReportGate(unittest.TestCase):

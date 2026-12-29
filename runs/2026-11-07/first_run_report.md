@@ -42,7 +42,7 @@
 | 业绩说明 | `not_retrievable` | 同上 |
 | 后市展望 | `not_retrievable` | 同上 |
 
-**原文定位（本次唯一可引用的一手文本，来自 §2 基金产品概况，2026-10-27 披露）**：
+**原文定位（本次唯一可引用的一手文本，来自 §2 基金产品概况，2026-10-27 披露，置信度 L1）**：
 
 > 「投资目标：本基金在控制风险的前提下，追求超越业绩比较基准的投资回报。」
 > 「投资策略：……股票投资方面，本基金主要投资蓝筹股，并通过对各行业的综合分析，确定并动态调整行业配置比例……」
@@ -168,7 +168,7 @@
 
 **`missing_fields`**：`manager_commentary` · `manager_outlook` · `narrative_history` · `portfolio_report.sector_allocation_in_report`（原始分类，`not_retrievable`） · `report_holder_changes.institutional_ratio` · `holder_structure` · `turnover_history` · `material_events` · `auditor_opinion`（季报按规则不披露，`not_disclosed`） · `financial_statements`（季报按规则不推定存在，`not_disclosed`；季报主要财务指标数值片段不可达，`not_retrievable`） · `cost_model.subscription_fee` / `redemption_fee_by_horizon` · 港股持仓占比 · 债券与衍生品敞口 · `trading_costs`（假设驱动，未给参数） · 10 年国债收益率 `S0059749`（EDB `code 1008` 指标级无权限）
 
-**`source_conflicts`**：
+**`source_conflicts`（冲突范围：同源内部冲突，均为 Wind Alice 单源不同接口/多次调用或一手文档与结构化接口间分歧，非跨源验证）**：
 
 | # | 分歧 | 处置 |
 |---|---|---|
@@ -177,6 +177,12 @@
 | 3 | 份额总额单位：结构化标「份」= 1,299,129.2748 vs 季报原文 12,991,292,748.11 份 | 一手文档优先，判结构化单位为「万份」，标 `unit_mismatch` |
 | 4 | 「持股集中度 0.3541」标 % 与十大合计 42.6162% 不符 | 口径未说明，标 `unverified_metric`，不入结论 |
 | 5 | 现任经理 3 人但只返回 1 个任职日期 2018-09-05 | 无法对应到人，标 `ambiguous`，待经理变更公告核对 |
+
+**`data_quality_flags`**：
+- `rejected_cross_document`：补测按完整章节标题检索命中的 4 条其他基金 §4.4 片段（招商蓝筹精选、易方达新常态、易方达产业优选、泰信蓝筹精选），已通过 `document_title_match` 整条剔除。
+- `unit_mismatch`：结构化持有人接口份额总额单位误标为「份」，已按季报原文（L1）修正口径为「万份」。
+- `unverified_metric`：「持股集中度 0.3541」标 `%` 且无计算口径，与十大重仓合计不符，不进入事实块或结论。
+- `implausible_value`：管理人公司档案接口返回「基金经理数量 75752 个」量级明显异常，不进入事实块或结论。
 
 ### 附录：补测结果（同日追加）
 
