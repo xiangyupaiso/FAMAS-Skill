@@ -15,8 +15,11 @@ steps:
   - use: portfolio_view
     with: {holdings: "$inputs.holdings", lookback: "$inputs.lookback"}
   - parallel:
+      - performance_metrics
       - cost_model
       - relative_compare
+  - use: devils_advocate
+    with: {upstream_blocks: "$steps"}
   - use: synthesis
     with: {lens: "$inputs.lens", upstream_blocks: "$steps"}
 render: portfolio_diagnosis

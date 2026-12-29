@@ -20,6 +20,8 @@ steps:
       use: people
   - use: macro_context
     with: {as_of: "$runtime.as_of", fund_strategy: "$steps.fund_profile.investment_scope"}
+  - use: devils_advocate
+    with: {upstream_blocks: "$steps"}
   - use: synthesis
     with: {lens: "$inputs.lens", upstream_blocks: "$steps"}
 render: rating_card

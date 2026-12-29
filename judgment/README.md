@@ -1,6 +1,6 @@
 # judgment — 2.0 判断层模块
 
-> 目录仍为 `FAMAS-Skill-v2.0`（保持路径兼容），但**内容版本已升至 2.0.0**：v2.0 的架构层 + v2.0 的判断层同时在此交付。
+> **内容版本为 2.0.0**，架构层与判断层在同一仓库交付（仓库根为 `FAMAS-Skill`，GitHub ZIP 解压为 `FAMAS-Skill-main/`，发布包为 `FAMAS-Skill-v2.0/`）。
 
 ## 设计立场
 
@@ -22,19 +22,19 @@
 | 文件 | 作用 | 谁读它 |
 |---|---|---|
 | `framework.md` | 四段式规范、结论强度分级、失败模式 | `synthesis`、`judgment/*` 工作流 |
-| `devils-advocate.md` | 六类反证（含来源身份反证）检查清单与置信度上限映射 | `devils_advocate` 能力 |
+| `devils-advocate.md` | 六类反证检查清单（含来源身份反证）与置信度上限映射 | `devils_advocate` 能力 |
 | `decision-log.schema.json` | 决策记录唯一 schema | `judgment/quarterly_calibration` |
 | `calibration.md` | 季度校准六步与误差三层归因 | 同上 |
 | `institutional-input.md` | 机构语料运行时检索与引用规范 | `judgment/institutional_evidence` |
 | `lenses.yaml` | 视角定义与扩展位 | `synthesis` |
 | `veto-rules.yaml` | 一票否决项与阈值 | `synthesis`、`triggers/rules.yaml` |
 
-## 与 v2.0 的关系
+## 与架构基线的关系
 
 - **不新增 persona、不新增 skill 入口**：判断层全部是规则、schema 与能力单元
 - **不改变数据层**：事实仍由 `data/gateway.md` 取，判断层不碰厂商工具名、不碰密钥
 - **不改变合规闸**：`policies/compliance.md` 仍是输出前唯一强制检查；判断层越"敢下结论"，越依赖这道闸
-- **旧工作流自动受益**：`devils_advocate` 已加入所有需要判断力的工作流；纯计算型（如份额临界点）仍可只走事实层
+- **旧工作流自动受益**：凡调用 `synthesis` 的工作流均必须在其正前方显式声明 `devils_advocate`；纯计算型工作流若要跳过 `devils_advocate`，必须省略 `synthesis`、仅走事实层
 
 ## 硬边界
 

@@ -16,6 +16,8 @@ steps:
     with: {lookback: "3y"}
   - use: fund_profile
     with: {fund_code: "$inputs.fund_code"}
+  - use: devils_advocate
+    with: {upstream_blocks: "$steps"}
   - use: synthesis
     with: {lens: "fund_manager", upstream_blocks: "$steps"}
 render: decision_memo

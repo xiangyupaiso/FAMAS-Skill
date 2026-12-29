@@ -8,7 +8,8 @@
 
 ## 语义字段
 
-`fund_nav_history` `holdings` `fee_schedule` `manager_roster`
+- 必填（`requires`）：`fund_nav_history` `holdings` `fee_schedule` `manager_roster`
+- 可选（`optional_requires`）：`peer_nav`（用于同类分位与相关性计算）
 
 ## 计算口径
 
