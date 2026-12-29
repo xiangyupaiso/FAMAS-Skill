@@ -78,12 +78,17 @@ def render_template_fixture(template_name: str) -> str:
         "periodic_report.report_type": "quarterly",
         "periodic_report.report_period": "2027Q1",
         "periodic_report.disclosure_date": "2027-04-22",
-        "periodic_report.quoted_excerpts": "§2 基金产品概况（document_title_match 已校验）",
-        "periodic_report.not_retrievable_sections": "无（document_title_match 已校验）",
+        "periodic_report.document_title_match": "true",
+        "periodic_report.rejected_cross_document": "无",
+        "periodic_report.quoted_excerpts": "§2 基金产品概况（source_title: 示例基金 2027Q1 季报，document_title_match: true）",
+        "periodic_report.not_retrievable_sections": "无",
         "counter_evidence.confidence_cap": "strong",
         "synthesis.star_rating": "4",
         "synthesis.evidence_refs": "来源：Wind Alice · 时点：2027-01-15 · 置信度 L2",
-        "fund_profile.benchmark": "沪深300指数收益率×80%+中债综合指数收益率×20%（benchmark_version 生效日 2026-06-01 已核对）",
+        "fund_profile.benchmark": "沪深300指数收益率×80%+中债综合指数收益率×20%",
+        "fund_profile.benchmark_weights": "80%/20%",
+        "fund_profile.benchmark_effective_date": "2026-06-01",
+        "fund_profile.benchmark_version_status": "已核对，报告期内无变更",
     }
     for key, val in replacements.items():
         rendered = re.sub(
@@ -249,10 +254,51 @@ class TestCheckReportRules(unittest.TestCase):
         errs_bad, _ = self.scan_text(make_report("引用了 §4.4 报告期内基金投资策略和运作分析 原文摘录。"))
         self.assertTrue(any("文档身份校验" in e for e in errs_bad), errs_bad)
 
-        errs_ok, _ = self.scan_text(
-            make_report("引用了 §4.4 原文摘录，已完成 document_title_match 校验。")
+        for ok_line in (
+            "引用了 §4.4 原文摘录，已完成 document_title_match 校验。",
+            "引用了 §4.4 原文摘录。\n- 文档身份校验（`document_title_match`）：true",
+        ):
+            with self.subTest(ok_line=ok_line):
+                errs_ok, _ = self.scan_text(make_report(ok_line))
+                self.assertEqual(errs_ok, [])
+
+    def test_rule5_rejects_not_retrievable_false_missing_value_and_leaked_excerpt(self) -> None:
+        # not_retrievable alone cannot satisfy Rule #5
+        errs_nr, _ = self.scan_text(
+            make_report("- 检索不可达章节（`not_retrievable`）：无\n引用 §4.4 原文摘录。")
         )
-        self.assertEqual(errs_ok, [])
+        self.assertTrue(any("document_title_match" in e for e in errs_nr), errs_nr)
+
+        # document_title_match: false must fail
+        errs_false, _ = self.scan_text(
+            make_report("- 文档身份校验（`document_title_match`）：false\n> 原文定位：§4.4 片段")
+        )
+        self.assertTrue(any("document_title_match" in e for e in errs_false), errs_false)
+
+        # bare document_title_match without explicit pass value must fail
+        errs_bare, _ = self.scan_text(
+            make_report("引用了 §4.4 原文摘录（仅提及 document_title_match 字段）。")
+        )
+        self.assertTrue(any("缺少明确的通过值" in e for e in errs_bare), errs_bare)
+
+        # rejected_cross_document leaked into quoted_excerpts without invalid verdict must fail
+        errs_leak, _ = self.scan_text(
+            make_report(
+                "- 文档身份校验（`document_title_match`）：true\n"
+                "> 原文定位：§4.4 片段（rejected_cross_document）"
+            )
+        )
+        self.assertTrue(any("rejected_cross_document" in e for e in errs_leak), errs_leak)
+
+        # leaked rejected_cross_document with explicit invalid verdict is allowed as an invalid report
+        errs_invalid, _ = self.scan_text(
+            make_report(
+                "- 文档身份校验（`document_title_match`）：true\n"
+                "- 结论：invalid（存在跨文档误召回，已退回重做）\n"
+                "> 原文定位：§4.4 片段（rejected_cross_document）"
+            )
+        )
+        self.assertEqual(errs_invalid, [])
 
     def test_rule6_benchmark_version_check_positive_and_negative(self) -> None:
         errs_bad, _ = self.scan_text(make_report("本基金业绩比较基准为沪深300×80%+中债×20%。"))
@@ -260,6 +306,17 @@ class TestCheckReportRules(unittest.TestCase):
 
         errs_ok, _ = self.scan_text(
             make_report("本基金业绩比较基准为沪深300×80%+中债×20%（生效日 2026-06-01，已做版本核对）。")
+        )
+        self.assertEqual(errs_ok, [])
+
+    def test_rule6_triggers_on_yeji_jizhun_and_ignores_unrelated_unverified(self) -> None:
+        errs_bad, _ = self.scan_text(
+            make_report("- 业绩基准：沪深300×80%+中债×20%\n- 备注：其他费用细项未核对")
+        )
+        self.assertTrue(any("业绩基准" in e for e in errs_bad), errs_bad)
+
+        errs_ok, _ = self.scan_text(
+            make_report("- 业绩基准：沪深300×80%+中债×20%（生效日 2026-06-01，版本状态：已核对）")
         )
         self.assertEqual(errs_ok, [])
 
