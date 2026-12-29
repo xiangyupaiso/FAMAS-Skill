@@ -1,3 +1,4 @@
+<!-- famas:non-report -->
 # Wind Alice 连接器首启自检 / 能力探测记录
 
 > 日期：2026-11-07（周六，A 股休市） · 对应工作流：`data-quality/cross_source_verify`（轻量模式）
