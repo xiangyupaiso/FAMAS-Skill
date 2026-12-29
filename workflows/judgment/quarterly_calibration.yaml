@@ -15,9 +15,13 @@ steps:
   - loop:
       over: "$inputs.decision_log_refs"
       use: performance_metrics
+      with: {lookback: "1y"}
       as: realised_metrics
-  - use: periodic_report_reader
-    with: {report_type: "quarterly", report_period: "$inputs.review_period"}
+  - loop:
+      over: "$inputs.decision_log_refs"
+      use: periodic_report_reader
+      with: {report_type: "quarterly", report_period: "$inputs.review_period"}
+      as: review_reports
   - use: devils_advocate
     with: {upstream_blocks: "$steps"}
   - use: synthesis

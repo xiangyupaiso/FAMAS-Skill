@@ -21,11 +21,26 @@ steps:
   - loop:
       over: "$inputs.watchlist"
       use: performance_metrics
+      with: {lookback: "1y"}
       as: nav_metrics
+  - loop:
+      over: "$inputs.watchlist"
+      use: people
+      as: managers
+  - loop:
+      over: "$inputs.watchlist"
+      use: cost_model
+      with: {horizon: 3}
+      as: cost_scales
   - branch:
       cases:
         - when: "$runtime.high_priority_alerts_count > 0"
-          include: {workflow: "events/alert_reassessment", with: {alert_id: "$runtime.first_high_alert_id"}}
+          include:
+            workflow: "events/alert_reassessment"
+            with:
+              alert_id: "$runtime.first_high_alert_id"
+              fund_code: "$runtime.first_high_alert_fund_code"
+              alert_type: "$runtime.first_high_alert_type"
       default: noop
   - use: synthesis
     with: {lens: "risk", upstream_blocks: "$steps"}

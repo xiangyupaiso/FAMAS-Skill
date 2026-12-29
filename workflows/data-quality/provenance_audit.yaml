@@ -12,13 +12,13 @@ defaults:
   check_second_hand_label: true
 steps:
   - use: fund_profile
-    with: {fund_code: "$inputs.report_ref.fund_code"}
+    with: {fund_code: "$runtime.report_fund_code"}
   - use: performance_metrics
-    with: {lookback: "$inputs.report_ref.window"}
+    with: {fund_code: "$runtime.report_fund_code", lookback: "$runtime.report_window"}
   - use: relative_compare
-    with: {fund_codes: "$inputs.report_ref.fund_codes", dimensions: "auto"}
+    with: {fund_codes: "$runtime.report_fund_codes", dimensions: "auto"}
   - use: synthesis
-    with: {lens: "risk", upstream_blocks: "$steps"}
+    with: {lens: "risk", report_ref: "$inputs.report_ref", upstream_blocks: "$steps"}
 render: decision_memo
 notes:
   - "逐项核对报告中每个关键数字是否有 source + as_of + confidence，缺项列为审计发现"

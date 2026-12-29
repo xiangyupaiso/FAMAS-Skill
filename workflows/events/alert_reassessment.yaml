@@ -7,17 +7,20 @@ inputs:
   alert_id: {type: string, required: false}
   fund_code: {type: string, required: false}
   alert_type: {type: string, required: false}
+required_any_of:
+  - [alert_id]
+  - [fund_code, alert_type]
 defaults:
   require_both_alert_and_baseline: true
   veto_on_high_priority: true
 steps:
   - include:
       workflow: core/a_single_fund
-      with: {fund_code: "$inputs.fund_code", lens: "risk"}
+      with: {fund_code: "$runtime.resolved_alert_fund_code", lens: "risk"}
   - use: relative_compare
-    with: {fund_codes: "[$inputs.fund_code]", dimensions: ["performance", "cost", "manager"]}
+    with: {fund_codes: "[$runtime.resolved_alert_fund_code]", dimensions: ["performance", "cost", "manager"]}
   - use: synthesis
-    with: {lens: "risk", alert_context: "$inputs.alert_type", upstream_blocks: "$steps"}
+    with: {lens: "risk", alert_context: "$runtime.resolved_alert_type", upstream_blocks: "$steps"}
 render: decision_memo
 notes:
   - "v1 断链补齐：由 core/d_monitor 高优先级预警自动 include，形成告警→重评估闭环"

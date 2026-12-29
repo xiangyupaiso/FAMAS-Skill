@@ -15,8 +15,11 @@ steps:
       over: "$inputs.fund_codes"
       use: fund_profile
       as: share_profiles
-  - use: cost_model
-    with: {compare_codes: "$inputs.fund_codes", horizon: "$inputs.horizon"}
+  - loop:
+      over: "$inputs.fund_codes"
+      use: cost_model
+      with: {compare_codes: "$inputs.fund_codes", horizon: "$inputs.horizon"}
+      as: share_costs
   - use: relative_compare
     with: {fund_codes: "$inputs.fund_codes", dimensions: ["cost"]}
   - use: synthesis

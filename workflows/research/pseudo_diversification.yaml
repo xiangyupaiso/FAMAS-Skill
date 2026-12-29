@@ -14,9 +14,12 @@ steps:
   - use: portfolio_view
     with: {holdings: "$inputs.holdings", lookback: "$inputs.lookback"}
   - use: relative_compare
-    with: {fund_codes: "$inputs.holdings.codes", dimensions: ["holdings", "style"]}
-  - use: performance_metrics
-    with: {lookback: "$inputs.lookback"}
+    with: {fund_codes: "$inputs.holdings", dimensions: ["holdings", "style"]}
+  - loop:
+      over: "$inputs.holdings"
+      use: performance_metrics
+      with: {lookback: "$inputs.lookback"}
+      as: holding_metrics
   - use: synthesis
     with: {lens: "fof", upstream_blocks: "$steps"}
 render: portfolio_diagnosis
