@@ -30,7 +30,7 @@
 ### 三、一票否决项检查
 {{ synthesis.veto_checks }}
 
-### 四、适配度结论（非推荐度）
+### 四、适配度结论（非投资建议）
 - 对 {{ synthesis.suitable_for }} 的适配度：{{ synthesis.adaptability }}
 - 不适合：{{ synthesis.unsuitable_for }}
 - 风险等级 / 持有期：{{ synthesis.risk_level }} / {{ synthesis.horizon_fit }}
