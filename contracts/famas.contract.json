@@ -95,7 +95,7 @@
       "note": "evidence_refs / counter_evidence 必须指向具体事实块字段；veto_checks 不得为空"
     },
     "periodic_report": {
-      "fields": ["report_type", "report_period", "disclosure_date", "source_doc", "manager_strategy_text", "manager_performance_commentary", "manager_outlook", "portfolio_asset_mix", "top_holdings_in_report", "sector_allocation_in_report", "bond_and_derivative_exposure", "financial_statement_items", "auditor_opinion", "share_and_holder_changes", "fee_detail_in_report", "material_events", "clause_consistency_findings", "cross_period_narrative_diff", "quoted_excerpts", "not_disclosed_sections", "not_retrievable_sections", "caveats"],
+      "fields": ["report_type", "report_period", "disclosure_date", "source_doc", "manager_strategy_text", "manager_performance_commentary", "manager_outlook", "portfolio_asset_mix", "top_holdings_in_report", "sector_allocation_in_report", "bond_and_derivative_exposure", "financial_statement_items", "auditor_opinion", "share_and_holder_changes", "fee_detail_in_report", "material_events", "said_vs_done_findings", "clause_consistency_findings", "cross_period_narrative_diff", "quoted_excerpts", "not_disclosed_sections", "not_retrievable_sections", "caveats"],
       "provenance_required": true,
       "layer": "fact",
       "note": "quoted_excerpts 每项含 section / text / page_or_para；报告全文读而不存"

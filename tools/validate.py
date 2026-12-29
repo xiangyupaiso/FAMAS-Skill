@@ -14,9 +14,9 @@ FAMAS v2.0 一致性校验器
   3 模板        模板占位符 → 契约字段；envelope 引用 → 契约/工作流 inputs
   4 编排        include 展开（含 synthesis 抑制）、环检测、判断层顺序、render 存在
   5 覆盖        能力所需语义字段的 provider 覆盖（assumption-driven 允许豁免）
-  6 文档        markdown 相对链接、固定免责声明、版本号一致性
+  6 文档        markdown 相对链接、固定免责声明、版本号一致性、自指版本与断表检查
   7 合规闸      禁止词表能拦截越界样例且不误杀合规样例
-  8 一致性补强  工作流版本、provider 声明自洽、规则锚点、输出闸语法、覆盖表统计
+  8 一致性补强  工作流版本、provider 声明自洽、规则锚点、输出闸语法、覆盖表统计、文档同步守卫
   9 单一入口    根 SKILL.md 存在且平台无关、三平台目录已删、双语 README 声明兼容
 
 退出码：0 = 通过；1 = 有错误；2 = --strict 且有警告。
@@ -284,6 +284,50 @@ for p, needle in versions.items():
     if needle not in Path(p).read_text(encoding="utf-8"):
         err(f"[文档] {p} 版本号未同步到 2.0.0")
 
+self_ref_patterns = [
+    (r"v(\d+\.\d+(?:\.\d+)?)\s*(?:→|->)\s*v\1\b", "自指版本迁移"),
+    (r"\|\s*v(\d+\.\d+(?:\.\d+)?)\s*\|\s*v\1\s*\|", "自指版本对比表头"),
+    (r"v(\d+\.\d+)\s*(?:的)?架构层\s*\+\s*v\1\s*(?:的)?判断层", "重复版本层表述"),
+    (r"v(\d+\.\d+)\s*(?:只|已)预留[^\n。]{0,12}v\1\b", "自指版本预留表述"),
+    (r"统一到\s*(\d+\.\d+\.\d+)[^\n。]{0,20}仍标\s*\1\b", "自指版本统一表述"),
+]
+tbl_row_re = re.compile(r"^\s*\|.*\|\s*$")
+tbl_sep_re = re.compile(r"^\s*\|(?:\s*:?-+:?\s*\|)+\s*$")
+jinja_ctrl_re = re.compile(r"^\s*\{%.*%\}\s*$")
+for md in sorted(glob.glob("**/*.md", recursive=True)):
+    mtxt = Path(md).read_text(encoding="utf-8")
+    for pat, label in self_ref_patterns:
+        for m in re.finditer(pat, mtxt):
+            err(f"[文档] {rel(md)} 存在{label}: {m.group(0)}")
+    lines = mtxt.splitlines()
+    in_code = False
+    in_table = False
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        if line.strip().startswith("```"):
+            in_code = not in_code
+            in_table = False
+            i += 1
+            continue
+        if in_code:
+            i += 1
+            continue
+        if tbl_row_re.match(line):
+            if not in_table:
+                if i + 1 < len(lines) and tbl_sep_re.match(lines[i + 1]):
+                    in_table = True
+                    i += 2
+                    continue
+                err(f"[文档] {rel(md)}:{i + 1} 存在无表头的断裂表格行")
+                in_table = True
+            i += 1
+        elif in_table and jinja_ctrl_re.match(line):
+            i += 1
+        else:
+            in_table = False
+            i += 1
+
 # ---------- 7 合规闸 ----------
 words = [
     l.strip() for l in Path("policies/forbidden-words.txt").read_text(encoding="utf-8").splitlines()
@@ -367,6 +411,90 @@ if probe.exists():
             err(f"[一致性] 覆盖表统计不一致：声明 {declared}，实际 {actual}")
         if sum(actual) != len(fields_def):
             err(f"[一致性] 覆盖表字段数 {sum(actual)} != 语义字段字典 {len(fields_def)}")
+
+wf_cat_counts = Counter(wid.split("/")[0] for wid in workflows)
+for doc in ("README.md", "README.en.md"):
+    dtxt = Path(doc).read_text(encoding="utf-8")
+    wf_sec = re.search(
+        r"^##\s+(\d+)\s+(?:条工作流|workflows)\s*$(.*?)(?=^---|\Z)",
+        dtxt, re.M | re.S,
+    )
+    if not wf_sec:
+        err(f"[一致性] {doc} 缺少工作流数量章节")
+        continue
+    heading_total = int(wf_sec.group(1))
+    if heading_total != len(workflows):
+        err(f"[一致性] {doc} 工作流标题数量 {heading_total} != 实际 {len(workflows)}")
+    rows = re.findall(r"^\|\s*`([a-z0-9-]+)`\s*\|\s*(\d+)\s*\|", wf_sec.group(2), re.M)
+    declared_cats = {cat: int(cnt) for cat, cnt in rows}
+    if not declared_cats:
+        err(f"[一致性] {doc} 未能解析工作流分类统计表")
+        continue
+    if set(declared_cats) != set(wf_cat_counts):
+        err(f"[一致性] {doc} 工作流分类集合不一致：声明 {sorted(declared_cats)}，实际 {sorted(wf_cat_counts)}")
+    for cat, actual_cnt in sorted(wf_cat_counts.items()):
+        if declared_cats.get(cat) != actual_cnt:
+            err(f"[一致性] {doc} 分类 {cat} 声明 {declared_cats.get(cat)} != 实际 {actual_cnt}")
+    if sum(declared_cats.values()) != len(workflows):
+        err(f"[一致性] {doc} 工作流分类合计 {sum(declared_cats.values())} != 实际 {len(workflows)}")
+
+lenses_doc = parsed.get("judgment/lenses.yaml") or {}
+canonical_lenses = set((lenses_doc.get("lenses") or {}).keys())
+for doc, marker in (("README.md", "视角切换"), ("README.en.md", "Lenses")):
+    dtxt = Path(doc).read_text(encoding="utf-8")
+    lens_lines = [l for l in dtxt.splitlines() if marker in l]
+    if not lens_lines:
+        err(f"[一致性] {doc} 缺少 lens 说明行（{marker}）")
+        continue
+    declared_lenses = set(re.findall(r"`([A-Za-z0-9_-]+)`", lens_lines[0]))
+    if declared_lenses != canonical_lenses:
+        err(
+            f"[一致性] {doc} lens ID 与 judgment/lenses.yaml 不一致："
+            f"声明 {sorted(declared_lenses)}，规范 {sorted(canonical_lenses)}"
+        )
+
+skill_txt = Path("core/SKILL.md").read_text(encoding="utf-8")
+m_gate = re.search(r"Step\s+(\d+)\b[^\n]*policies/compliance\.md", skill_txt)
+if not m_gate:
+    err("[一致性] core/SKILL.md 未声明 policies/compliance.md 对应的 Step 编号")
+else:
+    gate_step = m_gate.group(1)
+    for p in ("policies/compliance.md", "policies/forbidden-words.txt"):
+        ptxt = Path(p).read_text(encoding="utf-8")
+        found_steps = re.findall(r"Step\s+(\d+)", ptxt)
+        if not found_steps:
+            err(f"[一致性] {p} 未声明合规过闸 Step 编号")
+        for s in found_steps:
+            if s != gate_step:
+                err(f"[一致性] {p} 引用 Step {s}，与 core/SKILL.md 的 Step {gate_step} 不一致")
+
+render_txt = Path("templates/_render.md").read_text(encoding="utf-8")
+actual_consumers: dict[str, set[str]] = {t: set() for t in templates}
+for wid, d in workflows.items():
+    tpl = d.get("render")
+    if tpl in actual_consumers:
+        actual_consumers[tpl].add(wid)
+declared_consumers: dict[str, set[str]] = {}
+for line in render_txt.splitlines():
+    m_row = re.match(r"^\|\s*`([a-z0-9_]+)\.md`\s*\|[^|]+\|([^|]+)\|", line)
+    if not m_row:
+        continue
+    tpl_name, consumers_col = m_row.group(1), m_row.group(2)
+    tokens = re.findall(r"`([a-z0-9-]+/[a-z0-9_*]+)`", consumers_col)
+    wildcards = [t for t in tokens if "*" in t]
+    if wildcards:
+        err(f"[一致性] templates/_render.md 中 {tpl_name}.md 不应使用模糊通配消费方: {wildcards}")
+    declared_consumers[tpl_name] = set(tokens)
+for tpl_name in sorted(templates):
+    if tpl_name not in declared_consumers:
+        err(f"[一致性] templates/_render.md 缺少模板 {tpl_name}.md 的索引行")
+    elif declared_consumers[tpl_name] != actual_consumers[tpl_name]:
+        missing = sorted(actual_consumers[tpl_name] - declared_consumers[tpl_name])
+        extra = sorted(declared_consumers[tpl_name] - actual_consumers[tpl_name])
+        err(
+            f"[一致性] templates/_render.md 中 {tpl_name}.md 消费方不一致："
+            f"遗漏 {missing}，多余 {extra}"
+        )
 
 # ---------- 9 单一入口（平台无关） ----------
 root_skill = Path("SKILL.md")

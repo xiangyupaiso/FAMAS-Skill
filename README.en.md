@@ -140,12 +140,12 @@ The mapping **lives only in the session** and is never written back to the repo.
 |---|---:|---|
 | `core` | 4 | Single-fund deep dive, universe screening, portfolio diagnosis, monitoring |
 | `lifecycle` | 4 | Suitability check, **fund replacement**, goal back-solving, periodic review |
-| `events` | 4 | Quarterly holdings shift, **periodic report deep read**, alert → re-assessment loop, corporate actions / manager changes |
-| `research` | 4 | A/C share-class & ETF feeder cost breakeven, pseudo-diversification look-through, skill vs luck, sponsor concentration |
+| `events` | 5 | Quarterly holdings shift, **periodic report deep read**, alert → re-assessment loop, corporate actions, manager changes |
+| `research` | 6 | A/C share-class & ETF feeder cost breakeven, pseudo-diversification look-through, skill vs luck, sponsor concentration, **manager narrative drift**, **prospectus clause consistency** |
 | `data-quality` | 2 | Cross-source verification, conclusion provenance audit |
 | `judgment` | 3 | Thesis stress test, quarterly calibration, institutional evidence check |
 
-Three further research workflows cover **manager narrative drift**, **prospectus clause consistency** and **cross-period report comparison**. The alert → re-assessment loop closes the v1 gap where alerts were raised but never revisited.
+The alert → re-assessment loop closes the v1 gap where alerts were raised but never revisited.
 
 ---
 
@@ -156,7 +156,7 @@ Not from stuffing sell-side research into the prompt. A skill is prompting, not 
 1. **Four-part judgement**: hypothesis → evidence → counter-evidence → invalidation conditions. Missing part 3 or 4 makes the output invalid and sends it back.
 2. **Devil's advocate**: six modes (calibre / attribution / time / structure / alternative explanation / source identity), emitting a `confidence_cap`.
 3. **Decision log**: quarterly calibration attributes error to data, calibre or framework; off disk by default, local and opt-in only.
-4. **Lenses**: `fund_manager` / `FOF` / `risk` / `channel_advisor` switch the frame, never the numbers.
+4. **Lenses**: `retail` (default) / `fund_manager` / `fof` / `risk` / `advisor` switch the frame, never the numbers.
 
 **The bolder the conclusion, the more it depends on the output gate**: `weak` and `invalid` forbid star ratings and suitability tiers entirely.
 
