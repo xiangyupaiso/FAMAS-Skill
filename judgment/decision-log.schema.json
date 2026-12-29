@@ -28,7 +28,8 @@
         "local_only": {"type": "boolean", "default": true},
         "user_authorized": {"type": "boolean", "default": false}
       }
-    }
+    },
+    "records": {"type": "array", "items": {"type": "object"}, "description": "季度校准批量回看时的决策记录集合"}
   },
   "forbidden": ["交易信号", "目标价", "收益预测", "用户身份信息", "原始研报全文", "数据源凭据"]
 }

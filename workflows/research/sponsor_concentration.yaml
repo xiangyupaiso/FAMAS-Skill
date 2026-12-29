@@ -18,6 +18,8 @@ steps:
       use: portfolio_view
   - use: cost_model
     with: {horizon: 3}
+  - use: relative_compare
+    with: {fund_codes: "$steps.universe_scan.candidate_pool.top_n_codes", dimensions: ["cost", "manager"]}
   - use: devils_advocate
     with: {upstream_blocks: "$steps"}
   - use: synthesis

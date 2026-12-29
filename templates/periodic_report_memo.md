@@ -39,7 +39,7 @@
 ### 五、三类对照（只报差异）
 | 对照 | 结果 |
 |---|---|
-| 说的 vs 做的 | {{ periodic_report.clause_consistency_findings }} |
+| 说的 vs 做的 | {{ periodic_report.said_vs_done_findings }} |
 | 上期说的 vs 本期做的 | {{ periodic_report.cross_period_narrative_diff }} |
 | 合同条款 vs 实际运作 | {{ periodic_report.clause_consistency_findings }} |
 
