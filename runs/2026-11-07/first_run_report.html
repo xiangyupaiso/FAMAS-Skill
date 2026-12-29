@@ -44,8 +44,6 @@
   ul{margin:8px 0;padding-left:20px}
   li{margin:5px 0}
   .risk{border-left:4px solid var(--warn);background:#fffaf1;padding:14px 18px;border-radius:0 8px 8px 0;font-size:14px}
-  .risk-lead{border-left:4px solid var(--warn);background:#fffaf1}
-  .risk-lead h2{color:var(--warn);border-left-color:var(--warn);margin-top:0}
   .src{font-size:12px;color:var(--muted);margin-top:8px}
   footer{margin-top:40px;padding-top:18px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted)}
   .disclaimer{background:#fff;border:1px solid var(--line);border-radius:8px;padding:14px 18px;color:var(--ink);font-size:13.5px;margin-top:18px}
@@ -60,13 +58,13 @@
   <div class="sub">工作流 <b>events/periodic_report_deep_read</b> · 标的 005827.OF 易方达蓝筹精选混合 · 运行日 2026-11-07（周六休市）· 数据源：宿主已授权的 Wind Alice 万得金融数据</div>
 </header>
 
-<section class="card risk-lead">
-  <h2>核心风险提示（前置）</h2>
+<section class="risk" style="margin-bottom:20px">
+  <h2 style="margin-top:0;color:var(--warn);border-left-color:var(--warn)">核心风险提示（前置）</h2>
   <ul>
-    <li>本报告为<b>披露文档与结构化接口的事实摘录及对照</b>，不构成投资建议。</li>
-    <li><b>跨文档误召回与章节未命中风险</b>：管理人报告 §4.4 检索返回多条其他基金文本，已通过 <code>document_title_match</code> 标 <code>rejected_cross_document</code> 剔除；目标基金 §4.4 仍未命中（<code>not_retrievable</code>），本轮未取得管理人表述原文。</li>
-    <li><b>口径与时效风险</b>：相对基准落后幅度较大且归因未闭合；季报持仓为 37 天前快照；合同仓位条款与观测值分母口径不同；基准变更公告全文未取得（<code>benchmark_version_unverified</code>）；同一指标存在两次调用值分歧。</li>
-    <li><b>结论强度上限</b>：本轮 <code>confidence_cap = weak</code>，按 <code>judgment/framework.md</code> <b>禁止输出星级或适配度分档</b>。</li>
+    <li>本备忘为<b>披露文档的事实摘录与对照</b>，不构成投资建议。</li>
+    <li>管理人表述仅代表其当期观点，不代表 FAMAS 判断，也不预示后续表现；<b>本轮未取得管理人表述原文</b>。</li>
+    <li>关键风险：相对基准的落后幅度较大且归因未闭合；季报持仓为 37 天前快照；合同仓位条款与观测值分母口径不同；同类排名口径过宽；同一指标存在两次调用值分歧；补测触发跨文档误召回（已剔除）且基准版本未核对。</li>
+    <li>本轮结论强度为 <code>weak</code>，按 <code>judgment/framework.md</code> <b>不输出星级或适配度分档</b>。</li>
   </ul>
 </section>
 

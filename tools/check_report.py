@@ -15,8 +15,8 @@ FAMAS 输出闸 — 对运行产物做「渲染可见文本 + 合规(C1-C8) + �
   * 仅使用 Python 标准库（html.parser / html / re / pathlib / argparse）。
   * 先提取渲染后的可见文本（剥离 HTML 注释、script/style、hidden / display:none /
     visibility:hidden 元素，并展平行内标签）再执行扫描，防止标签拆分或隐藏绕过。
-  * 不再提供 META_BLOCK / META_LINE 整块或整行豁免；合规自检摘要应使用 C1-C8 编号，
-    不复述禁止词即可零误杀通过。
+  * 仅豁免报告末尾有界合规检查清单段内的 C1-C8 规则自检行，阻断正文 C1 行或任意
+    compliance-meta 注释块包裹可见正文绕过扫描。
   * 非报告产物（如字段探测日志）须显式标注 <!-- famas:non-report -->，否则凡含基金
     领域内容或报告结构的产物一律按报告执行完整 C2-C8 / 溯源检查。
   * 只读扫描：不取任何行情数据、不联网、不修改被扫描文件。
