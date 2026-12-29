@@ -1031,6 +1031,30 @@ else:
         except Exception as e:  # noqa: BLE001
             err(f"[一致性] 输出闸自检异常: {type(e).__name__}: {e}")
 
+resolver = Path("tools/resolve_workflow.py")
+if not resolver.exists():
+    err("[一致性] 缺少工作流编译器 tools/resolve_workflow.py")
+else:
+    try:
+        ast.parse(resolver.read_text(encoding="utf-8"))
+    except SyntaxError as e:
+        err(f"[一致性] 工作流编译器语法错误: {e}")
+    else:
+        try:
+            res_spec = importlib.util.spec_from_file_location("famas_resolve_workflow", resolver)
+            if res_spec is None or res_spec.loader is None:
+                err("[一致性] 无法加载工作流编译器 tools/resolve_workflow.py")
+            else:
+                res_mod = importlib.util.module_from_spec(res_spec)
+                res_spec.loader.exec_module(res_mod)
+                if not callable(getattr(res_mod, "self_test", None)):
+                    err("[一致性] 工作流编译器缺少 self_test()")
+                else:
+                    for problem in res_mod.self_test():
+                        err(f"[一致性] 工作流编译器冒烟校验失败: {problem}")
+        except Exception as e:  # noqa: BLE001
+            err(f"[一致性] 工作流编译器自检异常: {type(e).__name__}: {e}")
+
 probe_providers: dict[str, list[tuple[str, dict]]] = {}
 for p in sorted(glob.glob("data/providers/*.yaml")):
     d = parsed.get(rel(p)) or {}
