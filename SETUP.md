@@ -7,7 +7,7 @@
 
 ## 0. 先把边界说清楚（很重要）
 
-**一句话：FAMAS 没有账号、没有登录入口、也不需要登录。唯一要登录的是金融数据源的 MCP —— 在你的宿主客户端里完成一次授权。** 安装 FAMAS 只是复制文件，不涉及任何账号体系。
+**一句话：FAMAS 没有账号、没有登录入口、也不需要登录。唯一要登录的是金融数据源的 MCP —— 在你的宿主客户端里完成一次授权。** 安装 FAMAS 支持 `npx skills add xiangyupaiso/FAMAS-Skill`、`/plugin marketplace add xiangyupaiso/FAMAS-Skill` 或手动下载 ZIP 解压，均不涉及任何账号体系。
 
 | 能做 | 不能做 |
 |---|---|
@@ -130,7 +130,7 @@ data/gateway.md 读取 data/semantic-fields.yaml 得到字段定义与 trust_min
 - 实测可跑通：档案、业绩、净值序列、持仓、财务、持有人、指数快照、全市场筛选、管理人公司、公告与定期报告片段、合同条款；38 个语义字段中 **10 项完整可用、12 项部分可用**（补测后）。
 - **已知限制**：文档检索能取到季报/中期报告/招募说明书片段，但**跨文档误召回严重**——以章节标题检索时返回的常是其他基金的同名章节。必须做 `document_title_match` 硬校验；目标文档章节未命中时「说的 vs 做的」「叙事漂移」两条判断链路输出"无法对照"并下调结论强度，不会编造管理人表述。
 - **口径注意**：`benchmark` 需核对生效日与变更公告；场外基金（`.OF`）净值序列走业绩接口的净值族，不走 K 线接口；宏观 EDB 存在指标级权限差异；新闻检索可能夹带券商研报摘录，按 L3 二手处理。详见 `data/gateway.md` 第四节。
-- 首次运行本地校验脚本前需安装 `PyYAML` 依赖（`pip install -r requirements.txt` 或 `pip install pyyaml`）；仓库结构自检用 `python3 tools/validate.py`（严格模式 `python3 tools/validate.py --strict`，警告也视为失败）；交付前用 `python3 tools/check_report.py` 扫描 `runs/`，也可通过 `python3 tools/check_report.py --path <文件或目录>` 指定目标或附加 `--strict`，输出闸通过才算完成。
+- 首次运行本地校验脚本前推荐执行 `pip install -e .`（自动安装 `PyYAML` 依赖并注册 `famas-validate` / `famas-check-report` 命令；也可使用 `uv run famas-validate`、`pip install -r requirements.txt` 或 `pip install pyyaml`）；仓库结构自检用 `famas-validate --strict`（或 `python3 tools/validate.py --strict`，警告也视为失败）；交付前用 `famas-check-report --strict`（或 `python3 tools/check_report.py`）扫描 `runs/`，也可通过 `--path <文件或目录>` 或 `--root <仓库目录>` 指定目标，输出闸通过才算完成。
 - 该记录是一次性会话观测，**不是静态工具名映射**；实际调用仍以运行时 `tools/list` 探测为准。
 
 其他连接器按第 2 节授权后，走同一套第 5 节自检即可，不需要改工作流。

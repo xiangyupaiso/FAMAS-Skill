@@ -69,15 +69,25 @@ flowchart LR
 
 ## Quick start
 
-### 1. Install (download and go, no per-platform setup)
+### 1. Install (one-command or offline ZIP, no per-platform setup)
 
-Use **Code → Download ZIP** on this repository page, or grab the release bundle `FAMAS-Skill-v2.0.zip`. Unzip it to a folder (GitHub names it `FAMAS-Skill-main/`, the release bundle `FAMAS-Skill-v2.0/`) — **that is the whole skill; no per-platform installation needed.**
+Install via standard Agent Skills / plugin marketplace commands, or download the ZIP for offline use:
+
+```bash
+# Option A: cross-agent one-command install (Claude Code, Codex CLI, Cursor, and 78+ harnesses)
+npx skills add xiangyupaiso/FAMAS-Skill
+
+# Option B: Claude Code plugin marketplace
+/plugin marketplace add xiangyupaiso/FAMAS-Skill
+```
+
+**Option C (manual offline ZIP)**: Use **Code → Download ZIP** on this repository page, or grab the release bundle `FAMAS-Skill-v2.0.zip`. Unzip it to a folder (GitHub names it `FAMAS-Skill-main/`, the release bundle `FAMAS-Skill-v2.0/`) — **that is the whole skill; no per-platform installation needed.**
 
 The **single entry point** is at the folder root:
 
 ```
-<unzipped-dir>/SKILL.md        ← the only Skill entry point (platform-agnostic)
-<unzipped-dir>/core/SKILL.md   ← the single execution logic source (read by the entry)
+<repo-or-unzipped-dir>/SKILL.md        ← the only Skill entry point (platform-agnostic, agentskills.io compliant)
+<repo-or-unzipped-dir>/core/SKILL.md   ← the single execution logic source (read by the entry)
 ```
 
 Put the folder in your workspace. **Works with every Agent Harness**: ZCode, WorkBuddy, Qwen Office, Claude Code, Codex CLI, TRAE — anything that supports the standard `SKILL.md` convention recognises this one entry point. No separate copy per platform. Trigger word: `famas`.
@@ -175,10 +185,11 @@ A real end-to-end run was completed with **Wind Alice (Wind financial data)** au
 The run produced `confidence_cap = weak` (target-document section not retrieved, cross-document recall risk, unverified benchmark version, several calibre conflicts). **No star rating or suitability tier was emitted** — the judgement layer working as designed, not a broken pipeline.
 
 ```bash
-pip install -r requirements.txt                      # Install PyYAML dependency (or pip install pyyaml)
-python3 tools/validate.py                            # 10 structural & onboarding sync check groups
-python3 tools/validate.py --strict                   # warnings are failures
-python3 tools/check_report.py                        # output gate for every report under runs/
+pip install -e .                                     # Install PyYAML dependency & CLI entry points (or use uv run famas-validate / pip install -r requirements.txt)
+famas-validate --strict                              # 10 structural, manifest & onboarding sync check groups (warnings fail)
+famas-check-report --strict                          # output gate for every report under runs/
+# Backward-compatible direct script usage:
+python3 tools/validate.py --strict                   # equivalent to famas-validate --strict
 python3 tools/check_report.py --path <PATH> --strict # scan a specific file/dir and treat warnings as failures
 ```
 
@@ -206,7 +217,9 @@ FAMAS-Skill-v2.0/
 ├── runs/                    # One-off real-data artefacts, never used for routing
 ├── SETUP.md                 # MCP authorisation guide
 ├── mcp.json                 # Config structure template, all ${...} placeholders
+├── pyproject.toml           # PEP 621 packaging metadata & CLI entry points (famas-validate / famas-check-report)
 ├── requirements.txt         # Validator dependency (PyYAML)
+├── .claude-plugin/          # Plugin marketplace manifests (plugin.json + marketplace.json)
 ├── MIGRATION.md             # v1 → v2.0 mapping and rollback
 ├── README.md                # 简体中文
 ├── AGENTS.md / .gitignore / LICENSE

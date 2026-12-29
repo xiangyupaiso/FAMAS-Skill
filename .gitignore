@@ -15,6 +15,10 @@ cache/
 *.sqlite
 __pycache__/
 *.pyc
+*.egg-info/
+build/
+dist/
+.venv/
 
 # 编辑器 / 系统
 .DS_Store

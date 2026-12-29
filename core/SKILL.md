@@ -1,7 +1,11 @@
 ---
 name: "famas"
-version: "2.0.0"
 description: "FAMAS 基金分析决策支持系统的唯一逻辑入口。分析基金、基金评级、筛选基金、对比基金、诊断持仓、组合再平衡、基金监控预警、定投适配、换基金评估、份额选择、读季报/半年报/年报、研报观点核对、结论压力测试、季度校准、多源数据校验等场景，统一由本入口路由到声明式工作流。"
+license: "MIT"
+compatibility: "Works with any Agent Harness supporting the standard SKILL.md convention (Claude Code, Codex CLI, Cursor, ZCode, WorkBuddy, Qwen Office, TRAE); optional Python 3.10+ with PyYAML for local validation scripts."
+metadata:
+  version: "2.0.0"
+  repository: "https://github.com/xiangyupaiso/FAMAS-Skill"
 ---
 
 # FAMAS Core — 唯一逻辑源

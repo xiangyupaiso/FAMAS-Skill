@@ -3,8 +3,10 @@
 FAMAS 输出闸 — 对运行产物做「合规 + 口径 + 溯源」扫描
 
 用法（在仓库任意位置）：
+    famas-check-report                               # 安装后直接调用（默认扫描 runs/）
     python tools/check_report.py                     # 扫描 runs/ 下全部 .md/.html
     python tools/check_report.py --path PATH        # 指定文件或目录
+    python tools/check_report.py --root DIR         # 指定仓库根目录
     python tools/check_report.py --strict           # 警告也视为失败
 
 与 tools/validate.py 的分工：
@@ -25,7 +27,21 @@ import re
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+def resolve_repo_root(explicit_root: str | Path | None = None) -> Path:
+    """定位 FAMAS 仓库根目录：优先 --root，其次当前工作目录向上查找，最后回退脚本路径。"""
+    if explicit_root is not None:
+        return Path(explicit_root).resolve()
+    cwd = Path.cwd().resolve()
+    for candidate in (cwd, *cwd.parents):
+        if (candidate / "SKILL.md").is_file() and (candidate / "core" / "SKILL.md").is_file():
+            return candidate
+    script_root = Path(__file__).resolve().parents[1]
+    if (script_root / "SKILL.md").is_file() and (script_root / "core" / "SKILL.md").is_file():
+        return script_root
+    return cwd
+
+
+ROOT = resolve_repo_root()
 
 DISCLAIMER = (
     "本报告仅作信息整理与适配度分析，不构成投资建议。"
@@ -74,8 +90,9 @@ BENCHMARK_MARKERS = (
 )
 
 
-def forbidden_words() -> list[str]:
-    p = ROOT / "policies" / "forbidden-words.txt"
+def forbidden_words(root: Path | None = None) -> list[str]:
+    base = root if root is not None else resolve_repo_root()
+    p = base / "policies" / "forbidden-words.txt"
     return [
         line.strip() for line in p.read_text(encoding="utf-8").splitlines()
         if line.strip() and not line.strip().startswith("#")
@@ -237,15 +254,17 @@ def self_test(words: list[str]) -> list[str]:
     return problems
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="FAMAS 输出闸")
     ap.add_argument("--path", default="runs", help="要扫描的文件或目录，默认 runs/")
+    ap.add_argument("--root", default=None, help="FAMAS 仓库根目录（默认自动从当前目录或脚本路径定位）")
     ap.add_argument("--strict", action="store_true", help="警告也视为失败")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
 
+    root = resolve_repo_root(args.root)
     target = Path(args.path)
     if not target.is_absolute():
-        target = ROOT / target
+        target = root / target
     files = (
         sorted([p for p in target.rglob("*") if p.suffix.lower() in {".md", ".html"}])
         if target.is_dir() else [target]
@@ -254,15 +273,15 @@ def main() -> int:
         print(f"没有找到可扫描文件: {target}")
         return 2
 
-    words = forbidden_words()
+    words = forbidden_words(root)
     all_errors: list[str] = []
     all_warnings: list[str] = []
     for p in files:
         errs, warns = scan(p, words)
         for e in errs:
-            all_errors.append(f"{p.relative_to(ROOT) if p.is_relative_to(ROOT) else p.name}: {e}")
+            all_errors.append(f"{p.relative_to(root) if p.is_relative_to(root) else p.name}: {e}")
         for w in warns:
-            all_warnings.append(f"{p.relative_to(ROOT) if p.is_relative_to(ROOT) else p.name}: {w}")
+            all_warnings.append(f"{p.relative_to(root) if p.is_relative_to(root) else p.name}: {w}")
         status = "FAIL" if errs else ("WARN" if warns else "PASS")
         print(f"  [{status:4}] {p.name}")
 
