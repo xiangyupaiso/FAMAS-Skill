@@ -13,7 +13,7 @@ defaults:
   forbid_integrity_judgement: true
 steps:
   - use: periodic_report_reader
-    with: {fund_code: "$inputs.fund_code", report_type: "annual", compare_periods: "$inputs.compare_periods"}
+    with: {fund_code: "$inputs.fund_code", report_type: "annual", report_period: "$runtime.latest_annual_period", compare_periods: "$inputs.compare_periods"}
   - use: performance_metrics
     with: {lookback: "3y"}
   - use: relative_compare

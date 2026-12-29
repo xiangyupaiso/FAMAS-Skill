@@ -46,10 +46,11 @@
 | `decision_memo.md` | 四段式决策备忘（四段式框架） | `data-quality/cross_source_verify`、`data-quality/provenance_audit`、`events/alert_reassessment`、`events/corporate_action_impact`、`events/manager_change_impact`、`events/quarterly_holdings_review`、`judgment/institutional_evidence`、`judgment/thesis_challenge`、`lifecycle/fund_replacement`、`lifecycle/goal_backsolve`、`lifecycle/suitability_check`、`research/manager_narrative_drift`、`research/skill_vs_luck` |
 | `periodic_report_memo.md` | 定期报告阅读备忘（季报/半年报/年报） | `events/periodic_report_deep_read`、`research/report_consistency_check` |
 | `calibration_report.md` | 决策日志季度校准报告 | `judgment/quarterly_calibration` |
+| `field_probe.md` | 新增数据源标准探针记录模板（归档至 `runs/<YYYY-MM-DD>/field_probe_<provider>.md`） | `SETUP.md` §5.2（非工作流 `render` 模板，用于实测探针归档） |
 
 ## 确定性 HTML 可视化渲染与 PDF 导出
 
-全部 7 类模板与 24 条工作流均可将符合 `contracts/famas.contract.json` 的运行产物 JSON（含 `envelope` 与 `blocks`）及可选 Markdown 正文，通过零重依赖的 `tools/render_report.py` 确定性渲染为单文件离线可用 HTML，并支持打印级 A4 PDF 导出：
+全部 7 类报告渲染模板与 24 条工作流均可将符合 `contracts/famas.contract.json` 的运行产物 JSON（含 `envelope` 与 `blocks`）及可选 Markdown 正文，通过零重依赖的 `tools/render_report.py` 确定性渲染为单文件离线可用 HTML，并支持打印级 A4 PDF 导出：
 
 ```bash
 # 按 workflow_id 自动映射模板生成单文件 HTML，并默认联动 tools/check_report.py 合规闸
@@ -65,4 +66,3 @@ python tools/render_report.py run_output.json -o report.html \
 
 - 渲染器内置纯 Python 内联 SVG 图表引擎（业绩对比条图、净值回撤折线图、前十大重仓与行业水平条图、资产配置占比图、相关性矩阵热力图），无外部 CDN 依赖；缺失维度自动渲染「该维度数据未覆盖」。
 - 所有动态文本严格转义，R1–R7 规则、`confidence_cap = weak/invalid` 隐去星级与适配度分档约束以及交付卫生检查（防本地路径泄露、防无溯源图表块）均在渲染出口自动强制执行。
-
