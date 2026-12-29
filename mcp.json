@@ -19,7 +19,7 @@
       "headers": {
         "Authorization": "Bearer ${FAMAS_WIND_AIFIN_TOKEN}"
       },
-      "_note": "环境变量 FAMAS_WIND_AIFIN_TOKEN 对应万得 AIFin Market 平台的 API Key（公开资料中称为 WIND_API_KEY），详见 data/providers/wind-aifin.yaml 与 SETUP.md"
+      "_note": "主推远程 HTTP + Bearer ${FAMAS_WIND_AIFIN_TOKEN}（对应万得 AIFin Market 平台 API Key: WIND_API_KEY）；若按厂商文档改用本地 stdio MCP，可通过 env 传入同一密钥，详见 data/providers/wind-aifin.yaml 与 SETUP.md"
     },
     "tushare": {
       "_type": "stdio",

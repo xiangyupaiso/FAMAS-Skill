@@ -5,6 +5,10 @@ trust: L2
 priority: 50
 status: "公开资料显示 2026 年已开放面向 AI 客户端的数据地图类 MCP"
 
+trust_by_source_type:
+  disclosure_original: L1
+  structured_api: L2
+
 auth:
   recommended: "按厂商文档在宿主客户端配置（多为机构/企业授权）"
   token_location: "宿主客户端 / 环境变量，本仓库不存放"

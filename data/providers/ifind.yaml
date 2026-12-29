@@ -5,6 +5,10 @@ trust: L2
 priority: 12
 status: "公开资料显示 2026 年已开放面向 AI 客户端的 MCP 服务"
 
+trust_by_source_type:
+  disclosure_original: L1
+  structured_api: L2
+
 auth:
   recommended: "远程 HTTP + OAuth 2.1（宿主完成浏览器授权）"
   alternative: "厂商提供的客户端一键接入 / 授权码配置"

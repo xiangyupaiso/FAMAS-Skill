@@ -5,10 +5,14 @@ trust: L2
 priority: 20
 status: "公开资料显示 2026 年已开放面向 AI 客户端的数据服务入口"
 
+trust_by_source_type:
+  disclosure_original: L1
+  structured_api: L2
+
 auth:
-  recommended: "厂商平台注册取得 API Key 后由宿主配置（公开资料中称为 WIND_API_KEY）"
-  alternative: "远程 MCP 授权（若厂商账号支持）"
-  token_location: "环境变量 / 本地未跟踪配置，本仓库不存放"
+  recommended: "远程 HTTP MCP + Bearer Token（通过环境变量 ${FAMAS_WIND_AIFIN_TOKEN} 传入，对应 mcp.json 主配置）"
+  alternative: "本地 stdio MCP + API Key（若按厂商文档走本地封装，可将同一密钥映射至厂商变量名如 WIND_API_KEY）"
+  token_location: "环境变量 ${FAMAS_WIND_AIFIN_TOKEN} / 本地未跟踪配置，本仓库不存放"
 
 capability_hints:
   - fund_basic_data

@@ -128,6 +128,19 @@ for c in caps:
         referenced_fields.add(f)
         if f not in fields_def:
             err(f"[引用] 能力 {c['id']} 引用了未定义语义字段 {f}")
+    raw_aux = c.get("auxiliary_l2_fields")
+    if raw_aux is not None:
+        if not isinstance(raw_aux, list):
+            err(f"[引用] 能力 {c['id']} 的 auxiliary_l2_fields 必须为列表")
+        else:
+            cap_fields = set(req) | set(opt_req)
+            for af in raw_aux:
+                if af not in fields_def:
+                    err(f"[引用] 能力 {c['id']} 的 auxiliary_l2_fields 引用了未定义语义字段 {af}")
+                elif af not in cap_fields:
+                    err(f"[引用] 能力 {c['id']} 的 auxiliary_l2_fields 含未在 requires/optional_requires 声明的字段 {af}")
+                elif (fields_def.get(af) or {}).get("trust_min") != "L2":
+                    err(f"[引用] 能力 {c['id']} 的 auxiliary_l2_fields 字段 {af} 必须为 trust_min: L2（禁止用于降级 L1 字段）")
     for o in c.get("outputs", []):
         produced.add(o)
         if o not in blocks:
@@ -650,9 +663,26 @@ for tpl_name, tinfo in template_info.items():
         err(f"[模板] templates/{tpl_name}.md: 条件引用的 envelope.inputs.{ck} 未在任何消费该模板的工作流 inputs 中声明")
 
 # ---------- 5 字段覆盖 ----------
+TRUST_RANK = {"L1": 1, "L2": 2, "L3": 3, "L4": 4}
+VALID_SOURCE_TYPES = {"disclosure_original", "structured_api", "assumption-driven", "user-input"}
+EXTERNAL_SOURCE_TYPES = {"disclosure_original", "structured_api"}
+
+providers_by_id: dict[str, dict] = {}
+for p in sorted(glob.glob("data/providers/*.yaml")):
+    d = parsed.get(rel(p)) or {}
+    if not isinstance(d, dict):
+        continue
+    pid = d.get("id")
+    if not pid:
+        err(f"[覆盖] provider {rel(p)} 缺少 id")
+        continue
+    if pid != Path(p).stem:
+        err(f"[覆盖] provider {rel(p)} 的 id ({pid}) 与文件名不一致")
+    providers_by_id[str(pid)] = d
+
 covered: set[str] = set()
-for p in glob.glob("data/providers/*.yaml"):
-    covered |= set((parsed.get(rel(p)) or {}).get("coverage", []))
+for d in providers_by_id.values():
+    covered |= set(d.get("coverage", []) or [])
 needed = {
     f
     for c in caps
@@ -673,11 +703,103 @@ local_only_fields = {
     and meta.get("provider_hints")
     and all(h in local_only_hints for h in meta["provider_hints"])
 }
+
+for f, meta in fields_def.items():
+    if not isinstance(meta, dict):
+        err(f"[覆盖] 语义字段 {f} 定义格式非法")
+        continue
+    st = meta.get("source_type")
+    if st not in VALID_SOURCE_TYPES:
+        err(f"[覆盖] 语义字段 {f} 缺少或声明了非法 source_type: {st!r}")
+    if f not in needed and meta.get("status") != "reserved":
+        err(f"[覆盖] 语义字段 {f} 未被任何能力引用，且未标注 status: reserved")
+
 for f in sorted(needed - covered - assumption_driven - user_input - local_only_fields):
     err(f"[覆盖] 语义字段 {f} 无任何 provider 声明覆盖，且未标 assumption-driven / user-input / local_only")
 for f in sorted(assumption_driven):
     if "assumptions" not in Path("capabilities/cost_model.md").read_text(encoding="utf-8"):
         err(f"[覆盖] 假设驱动字段 {f} 缺少能力侧的 assumptions 处理说明")
+
+
+def effective_trust(provider: dict, source_type: str | None) -> str | None:
+    tmap = provider.get("trust_by_source_type")
+    if isinstance(tmap, dict) and source_type in tmap:
+        return tmap[source_type]
+    return provider.get("trust")
+
+
+def effective_field_trust_min(
+    field: str,
+    meta: dict,
+    cap_trust: str | None = None,
+    auxiliary_l2_fields: set[str] | None = None,
+) -> str:
+    field_trust = meta.get("trust_min")
+    if auxiliary_l2_fields and field in auxiliary_l2_fields:
+        return str(field_trust or cap_trust or "")
+    candidates = [t for t in (field_trust, cap_trust) if t]
+    if not candidates:
+        return ""
+    return min(candidates, key=lambda t: TRUST_RANK.get(str(t), 99))
+
+
+for f in sorted(needed):
+    meta = fields_def.get(f) or {}
+    if not isinstance(meta, dict):
+        continue
+    st = meta.get("source_type")
+    if st not in EXTERNAL_SOURCE_TYPES:
+        continue
+    if meta.get("trust_min") == "L1":
+        l1_providers = [
+            pid for pid, d in providers_by_id.items()
+            if f in d.get("coverage", []) and effective_trust(d, st) == "L1"
+        ]
+        if not l1_providers:
+            err(f"[覆盖] L1 语义字段 {f} (source_type={st}) 没有任何 provider 提供 L1 可信路径")
+
+for c in caps:
+    cid = c.get("id", "<unknown>")
+    cap_trust = c.get("trust_min")
+    aux_set = set(c.get("auxiliary_l2_fields") or []) if isinstance(c.get("auxiliary_l2_fields"), list) else set()
+    for kind, field_list in (
+        ("requires", c.get("requires", []) or []),
+        ("optional_requires", c.get("optional_requires", []) or []),
+    ):
+        for f in field_list:
+            meta = fields_def.get(f)
+            if not isinstance(meta, dict):
+                continue
+            st = meta.get("source_type")
+            if st not in EXTERNAL_SOURCE_TYPES:
+                continue
+            eff_min = effective_field_trust_min(
+                f, meta, cap_trust=cap_trust, auxiliary_l2_fields=aux_set
+            )
+            min_rank = TRUST_RANK.get(eff_min, 99)
+            covering = [
+                (pid, effective_trust(d, st))
+                for pid, d in providers_by_id.items()
+                if f in (d.get("coverage") or [])
+            ]
+            qualified = [
+                pid for pid, pt in covering
+                if TRUST_RANK.get(str(pt), 99) <= min_rank
+            ]
+            if not qualified:
+                if covering:
+                    best_trust = min(
+                        (str(pt) for _, pt in covering),
+                        key=lambda t: TRUST_RANK.get(t, 99),
+                    )
+                    gap_detail = f"已声明来源最高仅到 {best_trust}（覆盖源: {[pid for pid, _ in covering]}）"
+                else:
+                    gap_detail = "无任何 provider 声明覆盖"
+                err(
+                    f"[覆盖] 能力 {cid} 的 {kind} 字段 {f} (source_type={st}) "
+                    f"组合门槛要求 {eff_min}（capability={cap_trust}, field={meta.get('trust_min')}），"
+                    f"但{gap_detail}"
+                )
 
 # ---------- 6 文档 ----------
 for doc in sorted(glob.glob("**/*.md", recursive=True)):
@@ -1008,15 +1130,31 @@ for p in provider_files:
     cov_list = d.get("coverage", []) or []
     cov_set = set(cov_list)
     gaps_set = set(d.get("known_gaps", []) or [])
+    part_set = set(d.get("partial_coverage", []) or [])
     ch_list = d.get("capability_hints", []) or []
     ch_set = set(ch_list)
     all_provider_cap_hints |= ch_set
     overlap = cov_set & gaps_set
     if overlap:
         err(f"[一致性] provider {rel(p)} 的 coverage 与 known_gaps 冲突: {sorted(overlap)}")
-    for k, v in (d.get("trust_by_source_type") or {}).items():
-        if v not in {"L1", "L2", "L3", "L4"}:
-            err(f"[一致性] provider {rel(p)} 的 trust_by_source_type.{k} 非法等级 {v}")
+    if part_set & cov_set:
+        err(f"[一致性] provider {rel(p)} 的 partial_coverage 与 coverage 冲突: {sorted(part_set & cov_set)}")
+    if part_set & gaps_set:
+        err(f"[一致性] provider {rel(p)} 的 partial_coverage 与 known_gaps 冲突: {sorted(part_set & gaps_set)}")
+    for f in d.get("partial_coverage", []) or []:
+        if f not in fields_def:
+            err(f"[一致性] provider {rel(p)} 的 partial_coverage 含未定义字段 {f}")
+    tmap = d.get("trust_by_source_type")
+    if tmap is not None and not isinstance(tmap, dict):
+        err(f"[一致性] provider {rel(p)} 的 trust_by_source_type 必须是映射")
+    elif isinstance(tmap, dict):
+        for k, v in tmap.items():
+            if k not in EXTERNAL_SOURCE_TYPES:
+                err(f"[一致性] provider {rel(p)} 的 trust_by_source_type 含非法来源类型 {k}")
+            if v not in TRUST_RANK:
+                err(f"[一致性] provider {rel(p)} 的 trust_by_source_type.{k} 非法等级 {v}")
+        if d.get("trust") == "L3" and tmap.get("disclosure_original") == "L1":
+            err(f"[一致性] L3 provider {rel(p)} 不得声明 disclosure_original: L1")
     for f in d.get("known_gaps", []) or []:
         if f not in fields_def:
             err(f"[一致性] provider {rel(p)} 的 known_gaps 含未定义字段 {f}")
@@ -1044,9 +1182,9 @@ for p in provider_files:
             for f in raw_partial:
                 if f not in fields_def:
                     err(f"[一致性] provider {rel(p)} 的 partial_coverage_notes 含未定义字段 {f}")
-            orphan_partial = set(raw_partial) - cov_set
+            orphan_partial = set(raw_partial) - (cov_set | part_set)
             if orphan_partial:
-                err(f"[一致性] provider {rel(p)} 的 partial_coverage_notes 含未列入 coverage 的字段: {sorted(orphan_partial)}")
+                err(f"[一致性] provider {rel(p)} 的 partial_coverage_notes 含未列入 coverage / partial_coverage 的字段: {sorted(orphan_partial)}")
     raw_na = d.get("not_applicable")
     if raw_na is not None:
         if isinstance(raw_na, dict):
@@ -1077,11 +1215,14 @@ for prio, items in sorted(provider_priorities.items()):
     if len(items) > 1:
         err(f"[一致性] provider priority 冲突 ({prio}): {', '.join(items)}")
 
+# provider 跨文件一致性：data/providers/*.yaml <-> mcp.json <-> SETUP.md
 mcp_cfg = parsed.get("mcp.json")
+setup_txt = Path("SETUP.md").read_text(encoding="utf-8") if Path("SETUP.md").exists() else ""
 if not isinstance(mcp_cfg, dict):
     err("[一致性] 缺少或无法解析 mcp.json")
 else:
-    mcp_servers = set((mcp_cfg.get("mcpServers") or {}).keys())
+    mcp_servers_dict = mcp_cfg.get("mcpServers") or {}
+    mcp_servers = set(mcp_servers_dict.keys()) if isinstance(mcp_servers_dict, dict) else set()
     mcp_optional = set(mcp_cfg.get("_optional_providers") or [])
     dup_providers = sorted(mcp_servers & mcp_optional)
     if dup_providers:
@@ -1093,6 +1234,44 @@ else:
     extra_in_mcp = sorted(mcp_all - provider_ids)
     if extra_in_mcp:
         err(f"[一致性] mcp.json 声明了未在 data/providers/ 定义的 provider: {extra_in_mcp}")
+    for pid in sorted(provider_ids):
+        if f"`{pid}`" not in setup_txt:
+            err(f"[一致性] provider {pid} 未在 SETUP.md 中记录接入说明")
+
+    def extract_env_vars(node) -> set[str]:
+        found: set[str] = set()
+        if isinstance(node, str):
+            found.update(re.findall(r"\$\{([A-Z0-9_]+)\}", node))
+        elif isinstance(node, dict):
+            for k, v in node.items():
+                if str(k).startswith("_"):
+                    continue
+                found.update(extract_env_vars(v))
+        elif isinstance(node, list):
+            for v in node:
+                found.update(extract_env_vars(v))
+        return found
+
+    if isinstance(mcp_servers_dict, dict):
+        for pid, srv in mcp_servers_dict.items():
+            if pid not in providers_by_id or not isinstance(srv, dict):
+                continue
+            d = providers_by_id[pid]
+            auth = d.get("auth") or {}
+            auth_text = json.dumps(auth, ensure_ascii=False)
+            recommended = str(auth.get("recommended", "")) if isinstance(auth, dict) else ""
+            srv_type = str(srv.get("_type", ""))
+            for var in sorted(extract_env_vars(srv)):
+                if var not in auth_text:
+                    err(f"[一致性] provider {pid} 在 mcp.json 使用环境变量 {var}，但 data/providers/{pid}.yaml 的 auth 未对齐该变量")
+                if var not in setup_txt:
+                    err(f"[一致性] provider {pid} 在 mcp.json 使用环境变量 {var}，但 SETUP.md 未记录该变量")
+            if srv_type.startswith("remote-http") and not re.search(r"远程|http", recommended, re.I):
+                err(f"[一致性] provider {pid} 在 mcp.json 为 {srv_type}，但 data/providers/{pid}.yaml auth.recommended 未对齐远程 HTTP 模式")
+            if srv_type.startswith("stdio") and "stdio" not in recommended.lower():
+                err(f"[一致性] provider {pid} 在 mcp.json 为 {srv_type}，但 data/providers/{pid}.yaml auth.recommended 未对齐 stdio 模式")
+            if srv_type in {"host-connector", "host-managed-connector"} and not re.search(r"宿主|connector", recommended, re.I):
+                err(f"[一致性] provider {pid} 在 mcp.json 为 {srv_type}，但 data/providers/{pid}.yaml auth.recommended 未对齐宿主连接器模式")
 
 rule_anchors = {
     "judgment/veto-rules.yaml": ["cross_document_recall", "benchmark_version_change"],
@@ -1102,14 +1281,14 @@ rule_anchors = {
     "capabilities/synthesis.md": ["judgment/veto-rules.yaml"],
     "workflows/core/a_single_fund.yaml": ["judgment/veto-rules.yaml"],
     "contracts/famas.contract.json": ["六类反证模式"],
-    "core/capability-registry.yaml": ["六类模式"],
+    "core/capability-registry.yaml": ["六类模式", "auxiliary_l2_fields"],
     "judgment/devils-advocate.md": ["六类模式检查清单", "⑥ 来源身份", "六类均无实质发现"],
     "judgment/framework.md": ["六类反证均无实质发现"],
     "judgment/README.md": ["六类反证检查清单"],
     "workflows/judgment/thesis_challenge.yaml": ["check_all_modes: true", "六类反证", "来源身份"],
-    "data/gateway.md": ["implausible_value", "指标级权限差异", "文档身份误召回", "已实测源优先"],
+    "data/gateway.md": ["implausible_value", "指标级权限差异", "文档身份误召回", "已实测源优先", "auxiliary_l2_fields"],
     "data/semantic-fields.yaml": ["versioning", "retrieval_granularity"],
-    "policies/source-trust.md": ["文档身份校验", "指标级无权限"],
+    "policies/source-trust.md": ["文档身份校验", "指标级无权限", "auxiliary_l2_fields"],
     "templates/periodic_report_memo.md": ["not_retrievable_sections"],
     "workflows/data-quality/cross_source_verify.yaml": ["单源降级"],
 }
