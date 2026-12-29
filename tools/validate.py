@@ -494,10 +494,12 @@ for wid, d in workflows.items():
     for u in uses:
         if u not in cap_ids:
             err(f"[编排] {wid} 引用未登记能力: {u}")
-    if "synthesis" in uses and uses[-1] != "synthesis":
-        err(f"[编排] {wid} 的 synthesis 不是最后一个业务步骤")
-    if "devils_advocate" in uses and "synthesis" in uses:
-        if uses.index("devils_advocate") > uses.index("synthesis"):
+    if "synthesis" in uses:
+        if uses[-1] != "synthesis":
+            err(f"[编排] {wid} 的 synthesis 不是最后一个业务步骤")
+        if "devils_advocate" not in uses:
+            err(f"[编排] {wid} 调用了 synthesis 但缺少前置 devils_advocate")
+        elif uses.index("devils_advocate") > uses.index("synthesis"):
             err(f"[编排] {wid} 的 devils_advocate 排在 synthesis 之后")
     if "synthesis" in uses:
         uncond_da = unconditional_indices(steps, "devils_advocate")
