@@ -6,11 +6,11 @@
 
 ![release](https://img.shields.io/badge/release-v2.0-1c3d5e.svg)
 ![license](https://img.shields.io/badge/license-MIT-green.svg)
-![workflows](https://img.shields.io/badge/workflows-24-2f6da8.svg)
+![workflows](https://img.shields.io/badge/workflows-29-2f6da8.svg)
 ![MCP](https://img.shields.io/badge/MCP-ready-blue.svg)
 [![validation](https://github.com/xiangyupaiso/FAMAS-Skill/actions/workflows/validate.yml/badge.svg)](https://github.com/xiangyupaiso/FAMAS-Skill/actions/workflows/validate.yml)
 
-**一个 Core · 24 条自由组合的工作流 · 登录一次数据源，之后自动调用**
+**一个 Core · 29 条自由组合的工作流 · 登录一次数据源，之后自动调用**
 
 [简体中文](README.md) · **[English](README.en.md)**
 
@@ -33,9 +33,9 @@ v2.0 把它收敛成**一个逻辑源**：
 | | v1 | v2.0 |
 |---|---|---|
 | 入口 | 9 个 skill + 10 个 Agent 人设 | **1 个 Skill 入口**（仓库根 `SKILL.md`，平台无关）|
-| 工作流定义 | 4 条，复制 5 处 | **24 条声明式 YAML**，支持 `include` / 覆盖 / 临时拼装 |
+| 工作流定义 | 4 条，复制 5 处 | **29 条声明式 YAML**，支持 `include` / 覆盖 / 临时拼装 |
 | 字段契约 | 费率、评级卡、合规格各写一遍 | `contracts/famas.contract.json` **唯一定义** |
-| 数据 | 靠模型记忆与手工输入 | **MCP 数据层**：38 个语义字段 → 运行时 `tools/list` 探测 |
+| 数据 | 靠模型记忆与手工输入 | **MCP 数据层**：48 个语义字段 → 运行时 `tools/list` 探测 |
 | 合规 | 散在 4 处，曾整章丢失 | `policies/compliance.md` 一处定义，**输出前强制执行** |
 | 结论 | 直接给星级 | 反证引擎 + 四段式 + 一票否决 + 置信度上限 |
 
@@ -63,7 +63,7 @@ flowchart LR
     style M fill:#2f6da8,color:#fff
 ```
 
-**分层原则**：事实层只出事实（9 个无 persona 能力，含定期报告阅读），判断层只出反证，综合层是**唯一允许出观点**的地方。监控不再是 Agent，而是 `triggers/rules.yaml` 里的阈值规则 + 宿主调度器。
+**分层原则**：事实层只出事实（13 个无 persona 能力，含定期报告阅读与按资产类别拆分的 ETF/债基/货基/定投能力），判断层只出反证，综合层是**唯一允许出观点**的地方。监控不再是 Agent，而是 `triggers/rules.yaml` 里的阈值规则 + 宿主调度器。
 
 ---
 
@@ -113,7 +113,7 @@ flowchart LR
 | **单一入口 + 单一逻辑源** | 根 `SKILL.md` 只负责接入（平台无关）；`core/SKILL.md` 定义全部流程 | [SKILL.md](SKILL.md) · [core/SKILL.md](core/SKILL.md) |
 | **声明式工作流** | 串行 / 并行 / 条件 / `include` / 降级 / 现场拼装，不生成新文件 | [workflows/\_schema.md](workflows/_schema.md) · [core/orchestrator.md](core/orchestrator.md) |
 | **单一契约** | 字段只认一份 JSON；模板只渲染，合规只定义一次 | [contracts/famas.contract.json](contracts/famas.contract.json) |
-| **语义字段层** | Core 不认厂商、不认工具名；38 个语义字段 → 运行时探测 | [data/gateway.md](data/gateway.md) · [data/semantic-fields.yaml](data/semantic-fields.yaml) |
+| **语义字段层** | Core 不认厂商、不认工具名；48 个语义字段 → 运行时探测 | [data/gateway.md](data/gateway.md) · [data/semantic-fields.yaml](data/semantic-fields.yaml) |
 | **可信度分级** | L1 一手披露 > L2 持牌数据商 > L3 二手 > L4 禁止；冲突列分歧，不静默取一个 | [policies/source-trust.md](policies/source-trust.md) |
 | **合规闸** | 输出前扫描禁止词、风险前置、固定免责声明、逐字段溯源 | [policies/compliance.md](policies/compliance.md) |
 | **判断层** | 六类反证 → 一票否决 → 四段式结论 → 置信度上限 | [judgment/README.md](judgment/README.md) |
@@ -134,14 +134,15 @@ flowchart LR
 
 ---
 
-## 24 条工作流
+## 29 条工作流
 
 | 分类 | 数量 | 代表场景 |
 |---|---:|---|
-| `core` | 4 | 单基金深度、全市场筛选、组合诊断、监控告警 |
+| `core` | 5 | 单基金深度、全市场筛选、组合诊断、监控告警、**独立多基金横向对比** |
+| `asset-classes` | 3 | **场内 ETF 深度分析**、**债基与固收+风险分析**、**货币基金现金管理体检** |
 | `lifecycle` | 4 | 适配性检查、**换基金替换评估**、目标反推配置、定期复查 |
 | `events` | 5 | 季报持仓变动、**定期报告深度阅读**、告警→重评估闭环、公司行动影响、经理变更影响 |
-| `research` | 6 | A/C 份额与 ETF 联接成本临界点、伪分散穿透、运气还是能力、管理人集中度、**管理人叙事漂移**、**招募书条款一致性核对** |
+| `research` | 7 | A/C 份额与 ETF 联接成本临界点、伪分散穿透、运气还是能力、管理人集中度、**管理人叙事漂移**、**招募书条款一致性核对**、**定投 XIRR 回测** |
 | `data-quality` | 2 | 多源交叉校验、结论溯源审计 |
 | `judgment` | 3 | 结论压力测试、季度校准、机构观点核对 |
 
@@ -182,7 +183,7 @@ python3 tools/check_report.py                        # 输出闸：runs/ 下每�
 python3 tools/check_report.py --path <PATH> --strict # 指定文件或目录，并将警告视为失败
 ```
 
-两个检查器常规与严格模式均 **0 错误 0 警告**（24 工作流 / 11 能力 / 38 语义字段 / 13 契约块 / 7 模板 / 11 provider / 28 禁止词）。负向测试注入缺陷可稳定抓到并以退出码 1 失败。
+两个检查器常规与严格模式均 **0 错误 0 警告**（29 工作流 / 15 能力 / 48 语义字段 / 17 契约块 / 8 模板 / 11 provider / 28 禁止词）。负向测试注入缺陷可稳定抓到并以退出码 1 失败。
 
 **仍受外部条件限制**：目标基金定期报告 §4.4 章节全文、第二个已授权数据源（真多源交叉校验）、机构研报全文与关键假设表、决策日志落盘（需用户授权）。这些不会被估算值填补，只会显式降级并列入 `missing_fields`。
 
@@ -194,11 +195,11 @@ python3 tools/check_report.py --path <PATH> --strict # 指定文件或目录，�
 FAMAS-Skill-v2.0/
 ├── SKILL.md                 # 唯一 Skill 入口（平台无关，所有 Agent Harness 通用）
 ├── core/                    # 唯一逻辑源：SKILL / router / orchestrator / 能力注册表
-├── capabilities/            # 9 事实层 + 1 判断层 + 1 综合层（无 persona）
+├── capabilities/            # 13 事实层 + 1 判断层 + 1 综合层（无 persona）
 ├── judgment/                # 四段式框架 / 反证 / 决策日志 / 校准 / lens / 否决项
-├── workflows/               # 24 条声明式 YAML（6 个分类）
+├── workflows/               # 29 条声明式 YAML（7 个分类，含 asset-classes）
 ├── contracts/               # 单一字段契约
-├── templates/               # 7 个渲染模板
+├── templates/               # 8 个渲染模板
 ├── policies/                # 合规唯一定义 + 可信度分级 + 禁止词唯一事实源
 ├── triggers/                # 监控阈值规则（不是 Agent）
 ├── data/                    # gateway + 语义字段字典 + providers/（11 家）

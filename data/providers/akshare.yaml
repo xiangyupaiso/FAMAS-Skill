@@ -17,6 +17,8 @@ capability_hints:
   - index_series
   - market_quotes
   - fund_universe
+  - etf_data
+  - mmf_data
 
 coverage:
   - fund_basic
@@ -25,6 +27,17 @@ coverage:
   - index_quotes
   - fund_universe
   - fund_announcements
+  - etf_iopv_premium
+  - intraday_liquidity
+  - mmf_yield_metrics
+
+known_gaps:
+  - tracking_error_metrics
+  - bond_duration_convexity
+  - credit_rating_distribution
+  - bond_leverage_repo
+  - bond_static_ytm_cb
+  - mmf_shadow_deviation
 
 tool_names: "runtime-discovered via tools/list（若封装为 MCP）；否则由网关本地适配"
 endpoint: "本地进程，无远程端点"

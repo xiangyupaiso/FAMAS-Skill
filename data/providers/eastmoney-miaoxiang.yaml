@@ -19,6 +19,9 @@ capability_hints:
   - news_announcements
   - fund_basic_data
   - fund_classification
+  - etf_data
+  - bond_market
+  - mmf_data
 
 coverage:
   - fund_basic
@@ -30,6 +33,15 @@ coverage:
   - fee_schedule
   - fund_announcements
   - policy_text
+  - etf_iopv_premium
+  - tracking_error_metrics
+  - intraday_liquidity
+  - bond_duration_convexity
+  - credit_rating_distribution
+  - bond_leverage_repo
+  - bond_static_ytm_cb
+  - mmf_yield_metrics
+  - mmf_shadow_deviation
 
 tool_names: "runtime-discovered via tools/list"
 endpoint: "见厂商官方接入文档，本文件不内置端点"

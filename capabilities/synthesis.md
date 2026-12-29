@@ -38,6 +38,10 @@
 | `cross_document_recall` | 跨文档误召回（标题与目标基金/报告期不匹配） | `periodic_report.quoted_excerpts`（结论直接判 `invalid`，剔除并标 `rejected_cross_document`） |
 | `benchmark_version_change` | 报告期内业绩比较基准发生变更但未核对版本 | `performance_metrics.benchmark_used`（跨期对照作废或降为 `weak`，并列标注新旧基准与生效日） |
 | `report_clause_breach` | 报告观测值落在合同约束之外 | `periodic_report.clause_consistency_findings`（只标需关注，不下法律判断） |
+| `etf_high_premium` | ETF 二级市场高折溢价风险（默认 >3.0%） | `etf_mechanics.premium_flag`（降为 `weak` 并列示 IOPV 折溢价分布） |
+| `bond_credit_migration` | 债基信用评级下迁或低评级暴露超阈值 | `fixed_income_risk.credit_migration_flag`（降为 `weak` 并列示信用评级分布） |
+| `bond_leverage_breach` | 债基杠杆率突破安全阈值（默认 >1.40） | `fixed_income_risk.leverage_breach_flag`（降为 `weak` 并列示杠杆率与正回购占比） |
+| `mmf_shadow_deviation_breach` | 货基影子定价偏离度逼近或突破监管阈值（默认 0.50%） | `money_market_profile.shadow_deviation_flag`（降为 `weak` 并列示偏离度与平均剩余期限） |
 
 **评分允许存在，但必须在否决项检查之后**，且说明权重与口径。结论强度不得超过 `counter_evidence.confidence_cap`；`weak` / `invalid` 时禁止输出星级与适配度分档。
 

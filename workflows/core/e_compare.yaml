@@ -1,0 +1,30 @@
+id: core/e_compare
+version: "2.0.0"
+name: "独立多基金横向对比"
+category: core
+intent: ["基金对比", "横向对比", "对比这几只基金", "多基金对比", "哪只更合适"]
+inputs:
+  fund_codes: {type: list, required: true, desc: "2–5 只待横向对比的 6 位基金代码"}
+  dimensions: {type: list, required: false, default: "auto", desc: "指定对比维度，auto 时按资产类别自动对齐"}
+  lens: {type: string, required: false, default: "retail"}
+defaults:
+  min_funds: 2
+  max_funds: 5
+  report_period_align: true
+  align_by_asset_class: true
+steps:
+  - loop:
+      over: "$inputs.fund_codes"
+      use: fund_profile
+      as: compared_profiles
+  - use: relative_compare
+    with: {fund_codes: "$inputs.fund_codes", dimensions: "$inputs.dimensions"}
+  - use: devils_advocate
+    with: {upstream_blocks: "$steps"}
+  - use: synthesis
+    with: {lens: "$inputs.lens", upstream_blocks: "$steps"}
+render: screening_report
+notes:
+  - "独立多基金横向对比入口，无需提供 preference 参数，替代此前借道 core/b_screen 临时裁剪 DAG 的做法"
+  - "依据 fund_classification 自动对齐资产类别对比维度（主动权益/ETF/债基/货基），跨类别对比显式标注口径差异"
+  - "用户指定只看部分维度（如费率与经理稳定性）时直接通过 dimensions 参数裁剪，不改工作流文件"

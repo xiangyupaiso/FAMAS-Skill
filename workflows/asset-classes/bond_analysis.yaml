@@ -1,0 +1,33 @@
+id: asset-classes/bond_analysis
+version: "2.0.0"
+name: "债基与固收+风险深度分析"
+category: asset-classes
+intent: ["债基分析", "纯债基金", "固收+", "二级债基", "久期", "信用评级", "债基杠杆", "可转债风险"]
+inputs:
+  fund_code: {type: string, required: true, desc: "6 位纯债或固收+基金代码"}
+  lookback: {type: string, required: false, default: "3y"}
+  horizon: {type: number, required: false, default: 3}
+  lens: {type: string, required: false, default: "retail"}
+defaults:
+  max_leverage_ratio: 1.40
+  low_grade_warning_ratio: 0.15
+  high_duration_years: 5.0
+  liquidation_line_yi: 2
+steps:
+  - use: fund_profile
+    with: {fund_code: "$inputs.fund_code"}
+  - parallel:
+      - fixed_income_risk
+      - performance_metrics
+      - cost_model
+  - use: macro_context
+    with: {as_of: "$runtime.as_of", fund_strategy: "$steps.fund_profile.investment_scope"}
+  - use: devils_advocate
+    with: {upstream_blocks: "$steps"}
+  - use: synthesis
+    with: {lens: "$inputs.lens", upstream_blocks: "$steps"}
+render: asset_class_report
+notes:
+  - "资产类别扩展包：面向纯债、一级债基、二级债基与固收+产品，评估久期/凸性、信用评级分布、杠杆率、静态 YTM 与可转债暴露"
+  - "信用评级下迁或杠杆越线触发 judgment/veto-rules.yaml#bond_credit_migration 与 bond_leverage_breach"
+  - "与主动权益核心链路 core/a_single_fund 隔离，仅在命中债基意图或 fund_classification 分流时加载"

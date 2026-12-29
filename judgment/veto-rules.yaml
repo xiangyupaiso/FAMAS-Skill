@@ -54,5 +54,29 @@ vetoes:
     field: "periodic_report.clause_consistency_findings"
     action: "只标注『需关注事项』，禁止输出违规/合规等定性法律判断"
 
+  - id: etf_high_premium
+    name: "ETF 二级市场高折溢价风险"
+    field: "etf_mechanics.premium_flag"
+    threshold_pct: 3.0
+    action: "标注交易溢价风险前提不成立，结论降为 weak 并列示盘中 IOPV 折溢价分布与套利机制约束"
+
+  - id: bond_credit_migration
+    name: "债基信用评级下迁或低评级暴露超阈值"
+    field: "fixed_income_risk.credit_migration_flag"
+    threshold_ratio: 0.15
+    action: "标注信用下沉风险前提不成立，结论降为 weak 并列示信用评级分布与高风险券种暴露"
+
+  - id: bond_leverage_breach
+    name: "债基杠杆率突破合同/监管安全阈值"
+    field: "fixed_income_risk.leverage_breach_flag"
+    threshold_ratio: 1.40
+    action: "标注杠杆安全垫前提不成立，结论降为 weak 并列示总资产/净资产杠杆率与正回购余额占比"
+
+  - id: mmf_shadow_deviation_breach
+    name: "货币基金影子定价偏离度逼近或突破监管阈值"
+    field: "money_market_profile.shadow_deviation_flag"
+    threshold_pct: 0.50
+    action: "标注流动性与估值安全垫前提不成立，结论降为 weak 并显式列示影子定价偏离度与组合平均剩余期限"
+
 mapping_to_triggers: "规模/经理/风格/冲突类否决项与 triggers/rules.yaml 的监控维度对应，命中即触发 core/d_monitor 高优先级预警并自动 include events/alert_reassessment；文档身份与基准版本类否决项改由 data-quality/provenance_audit 复核，不触发行情式预警"
 threshold_override: "阈值可由工作流 defaults 覆盖；不得在能力单元或模板中硬编码"

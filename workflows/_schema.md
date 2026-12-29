@@ -9,7 +9,7 @@
 | `id` | 是 | 与文件路径一致（如 `core/a_single_fund`），被 `core/router.md` 引用 |
 | `version` | 是 | 工作流定义版本 |
 | `name` | 是 | 人类可读名称 |
-| `category` | 是 | `core` / `lifecycle` / `events` / `research` / `data-quality` / `judgment` |
+| `category` | 是 | `core` / `asset-classes` / `lifecycle` / `events` / `research` / `data-quality` / `judgment` |
 | `intent` | 是 | 意图词数组，与 `router.md` 保持一致 |
 | `inputs` | 是 | 参数定义，含 `type` / `required` / `default` |
 | `defaults` | 否 | 阈值与窗口等可调参数，用户可覆盖 |
@@ -59,13 +59,14 @@
 
 用户指定部分维度时，编排器按 `core/orchestrator.md` 第三节裁剪本 DAG，**不生成新文件**。同一组合反复出现时才提升为正式工作流。
 
-## 场景清单（24 条）
+## 场景清单（29 条）
 
 | 分类 | 工作流 |
 |---|---|
-| core (4) | `a_single_fund` `b_screen` `c_portfolio` `d_monitor` |
+| core (5) | `a_single_fund` `b_screen` `c_portfolio` `d_monitor` `e_compare` |
+| asset-classes (3) | `etf_deep_dive` `bond_analysis` `money_market_check` |
 | lifecycle (4) | `suitability_check` `fund_replacement` `goal_backsolve` `periodic_review` |
 | events (5) | `quarterly_holdings_review` `alert_reassessment` `corporate_action_impact` `manager_change_impact` `periodic_report_deep_read` |
-| research (6) | `share_class_breakeven` `pseudo_diversification` `skill_vs_luck` `sponsor_concentration` `manager_narrative_drift` `report_consistency_check` |
+| research (7) | `share_class_breakeven` `pseudo_diversification` `skill_vs_luck` `sponsor_concentration` `manager_narrative_drift` `report_consistency_check` `sip_backtest` |
 | data-quality (2) | `cross_source_verify` `provenance_audit` |
 | judgment (3) | `thesis_challenge` `quarterly_calibration` `institutional_evidence` |

@@ -31,8 +31,10 @@
 {% endif %}
 
 ### 三、横向对比
+- 资产类别与对比维度：{{ relative_compare.asset_class }}（{{ relative_compare.asset_class_dimensions }}）
 - 排序依据（可量化）：{{ relative_compare.ranking_basis }}
 - 收益风险矩阵：{{ relative_compare.return_risk_matrix }}
+- 资产类别专项对比矩阵：{{ relative_compare.asset_class_matrix }}
 - 持仓重合矩阵：{{ relative_compare.overlap_matrix }}
 - 3/5 年 TCR 差额：{{ relative_compare.tcr_diff }}
 - 经理稳定性：{{ relative_compare.manager_stability_matrix }}

@@ -94,9 +94,34 @@
       "layer": "fact"
     },
     "relative_compare": {
-      "fields": ["fund_codes", "dimensions", "return_risk_matrix", "overlap_matrix", "sector_similarity", "tcr_diff", "manager_stability_matrix", "ranking_basis", "report_period"],
+      "fields": ["fund_codes", "asset_class", "dimensions", "asset_class_dimensions", "return_risk_matrix", "asset_class_matrix", "overlap_matrix", "sector_similarity", "tcr_diff", "manager_stability_matrix", "ranking_basis", "report_period"],
       "provenance_required": true,
-      "layer": "fact"
+      "layer": "fact",
+      "note": "支持按 asset_class 动态切换对比维度（active_equity / etf / bond / money_market）"
+    },
+    "etf_mechanics": {
+      "fields": ["iopv_premium_rate", "premium_percentile", "premium_flag", "tracking_error_1y", "tracking_error_3y", "daily_tracking_diff_mean", "index_benchmark", "avg_daily_turnover", "bid_ask_spread", "intraday_liquidity_tier", "etf_linkage_cost_diff", "as_of"],
+      "provenance_required": true,
+      "layer": "fact",
+      "note": "场内 ETF 与指数基金交易与跟踪机制事实块；缺失字段写入 envelope.missing_fields"
+    },
+    "fixed_income_risk": {
+      "fields": ["modified_duration", "macaulay_duration", "convexity", "interest_rate_sensitivity", "credit_rating_mix", "low_grade_ratio", "credit_migration_flag", "leverage_ratio", "repo_ratio", "leverage_breach_flag", "static_ytm", "convertible_bond_ratio", "cb_premium_rate", "equity_exposure_ratio", "report_period"],
+      "provenance_required": true,
+      "layer": "fact",
+      "note": "债基与固收+风险事实块；久期/评级/杠杆率等字段不可得时显式降级，禁止估算幻觉"
+    },
+    "money_market_profile": {
+      "fields": ["yield_7d_annualized", "yield_per_10k", "yield_7d_volatility", "yield_peer_percentile", "shadow_pricing_deviation", "shadow_deviation_flag", "avg_remaining_maturity_days", "remaining_term_limit_days", "high_liquidity_asset_ratio", "institutional_holder_ratio", "as_of", "report_period"],
+      "provenance_required": true,
+      "layer": "fact",
+      "note": "货币基金收益与流动性安全垫事实块"
+    },
+    "sip_backtest": {
+      "fields": ["sip_schedule", "total_invested", "ending_value", "installment_count", "xirr", "simple_return", "max_floating_loss", "max_floating_loss_date", "longest_underwater_days", "positive_return_ratio", "lump_sum_return", "benchmark_xirr", "fee_drag", "assumptions", "window"],
+      "provenance_required": true,
+      "layer": "fact",
+      "note": "定投历史回测事实块；历史回测不构成未来收益预测，参数假设集中在 assumptions"
     },
     "portfolio_view": {
       "fields": ["weight_sum", "weight_basis", "asset_allocation", "top_sectors_weighted", "max_fund_weight", "top10_lookthrough_weight", "hhi", "style_exposure", "correlation_matrix", "tail_correlation", "hidden_concentration", "window", "sample_size"],

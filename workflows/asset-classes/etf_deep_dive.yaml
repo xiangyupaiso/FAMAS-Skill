@@ -1,0 +1,31 @@
+id: asset-classes/etf_deep_dive
+version: "2.0.0"
+name: "场内 ETF 与指数基金深度分析"
+category: asset-classes
+intent: ["ETF 分析", "场内 ETF", "折溢价率", "跟踪误差", "ETF 流动性", "指数基金评估"]
+inputs:
+  fund_code: {type: string, required: true, desc: "6 位场内 ETF 或指数基金代码"}
+  lookback: {type: string, required: false, default: "3y"}
+  horizon: {type: number, required: false, default: 3}
+  lens: {type: string, required: false, default: "retail"}
+defaults:
+  premium_warning_pct: 1.5
+  premium_veto_pct: 3.0
+  min_daily_turnover_wan: 5000
+  liquidation_line_yi: 2
+steps:
+  - use: fund_profile
+    with: {fund_code: "$inputs.fund_code"}
+  - parallel:
+      - etf_mechanics
+      - cost_model
+      - performance_metrics
+  - use: devils_advocate
+    with: {upstream_blocks: "$steps"}
+  - use: synthesis
+    with: {lens: "$inputs.lens", upstream_blocks: "$steps"}
+render: asset_class_report
+notes:
+  - "资产类别扩展包：面向场内 ETF 与指数基金，聚焦 IOPV 折溢价、跟踪误差、场内流动性与联接基金费率对照"
+  - "高折溢价风险触发 judgment/veto-rules.yaml#etf_high_premium；缺失字段显式写入 envelope.missing_fields"
+  - "与主动权益核心链路 core/a_single_fund 隔离，仅在命中 ETF/指数意图或 fund_classification 分流时加载"
