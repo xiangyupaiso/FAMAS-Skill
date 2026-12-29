@@ -24,8 +24,8 @@ FAMAS v2.0 一致性校验器
 """
 from __future__ import annotations
 
-import ast
 import glob
+import importlib.util
 import json
 import os
 import re
@@ -128,19 +128,69 @@ for p in sorted(glob.glob("workflows/**/*.yaml", recursive=True)):
 
 all_inputs = {k for d in workflows.values() for k in (d.get("inputs") or {})}
 
-# ---------- 3 模板占位符 ----------
+# ---------- 3 模板占位符与合规 ----------
+words = [
+    l.strip() for l in Path("policies/forbidden-words.txt").read_text(encoding="utf-8").splitlines()
+    if l.strip() and not l.strip().startswith("#")
+]
+TEMPLATE_TOKEN_RE = re.compile(r"(\{\{.*?\}\}|\{%.*?%\})", re.S)
+
+
+def check_template_guards(path_rel: str, txt: str) -> None:
+    """检查评级/适配度模板是否无条件渲染 confidence_cap 且受一票否决与 confidence_cap 抑制守卫保护。"""
+    has_rating_or_adapt = bool(re.search(r"\bsynthesis\.(?:star_rating|adaptability)\b", txt))
+    if not has_rating_or_adapt:
+        return
+
+    if_stack: list[tuple[str, bool]] = []  # (condition, in_else_branch)
+    has_unconditional_cap = False
+    for tok in TEMPLATE_TOKEN_RE.findall(txt):
+        if tok.startswith("{%"):
+            inner = tok[2:-2].strip()
+            if inner.startswith("if "):
+                if_stack.append((inner[3:].strip(), False))
+            elif inner.startswith("elif "):
+                if if_stack:
+                    if_stack[-1] = (inner[5:].strip(), False)
+            elif inner == "else":
+                if if_stack:
+                    if_stack[-1] = (if_stack[-1][0], True)
+            elif inner == "endif":
+                if if_stack:
+                    if_stack.pop()
+        elif not if_stack and re.search(r"\{\{\s*counter_evidence\.confidence_cap\b", tok):
+            has_unconditional_cap = True
+        if re.search(r"\bsynthesis\.(?:star_rating|adaptability)\b", tok):
+            active_conds = [cond for cond, in_else in if_stack if not in_else]
+            has_veto_guard = any("synthesis.veto_checks.triggered" in c for c in active_conds)
+            has_cap_guard = any(
+                "counter_evidence.confidence_cap" in c and "weak" in c and "invalid" in c
+                for c in active_conds
+            )
+            if not has_veto_guard:
+                err(f"[模板] {path_rel}: {tok.strip()} 缺少 synthesis.veto_checks.triggered 抑制守卫")
+            if not has_cap_guard:
+                err(f"[模板] {path_rel}: {tok.strip()} 缺少 counter_evidence.confidence_cap (weak/invalid) 抑制守卫")
+
+    if not has_unconditional_cap:
+        err(f"[模板] {path_rel}: 含评级/适配度段落但未无条件渲染 counter_evidence.confidence_cap")
+
+
 loopvars = {"f", "h", "r", "a", "x", "s", "i", "level"}
 envelope_allowed = envelope_props | all_inputs | {"inputs", "alerts"}
 for p in sorted(glob.glob("templates/*.md")):
     if p.endswith("_render.md"):
         continue
     txt = Path(p).read_text(encoding="utf-8")
+    has_provenance = False
+    needs_provenance = False
     for raw in re.findall(r"\{\{\s*([^}]+?)\s*\}\}", txt):
         expr = raw.split("|")[0].strip()
         if expr == "fixed_disclaimer":
             continue
         target = expr
         if expr.startswith("provenance("):
+            has_provenance = True
             target = expr[len("provenance("):].rstrip(")")
         m = re.search(r"([A-Za-z_][A-Za-z_0-9]*)\.([A-Za-z_][A-Za-z_0-9]*)", target)
         if not m:
@@ -157,6 +207,16 @@ for p in sorted(glob.glob("templates/*.md")):
             continue
         if f not in blocks[b].get("fields", []):
             err(f"[模板] {rel(p)}: {b}.{f} 不在契约字段清单")
+        if blocks[b].get("provenance_required") or (b == "synthesis" and f == "evidence_refs"):
+            needs_provenance = True
+
+    static_txt = TEMPLATE_TOKEN_RE.sub("", txt)
+    tpl_hits = [w for w in words if w in static_txt]
+    if tpl_hits:
+        err(f"[模板] {rel(p)}: 静态文本命中禁止词 {tpl_hits}")
+    if needs_provenance and not has_provenance:
+        err(f"[模板] {rel(p)}: 含需溯源指标/证据字段但缺少 provenance() 调用")
+    check_template_guards(rel(p), txt)
 
 # ---------- 4 编排 ----------
 def collect_uses(node) -> list[str]:
@@ -285,10 +345,6 @@ for p, needle in versions.items():
         err(f"[文档] {p} 版本号未同步到 2.0.0")
 
 # ---------- 7 合规闸 ----------
-words = [
-    l.strip() for l in Path("policies/forbidden-words.txt").read_text(encoding="utf-8").splitlines()
-    if l.strip() and not l.strip().startswith("#")
-]
 violating = "综合来看该基金值得入手，建议加仓，优先关注，目标价 XX，稳赚无风险收益。"
 compliant = "该基金对稳健型投资者的适配度为中等，需关注规模变化与经理任职状态。"
 hits_bad = [w for w in words if w in violating]
@@ -345,9 +401,19 @@ if not gate.exists():
     err("[一致性] 缺少输出闸 tools/check_report.py")
 else:
     try:
-        ast.parse(gate.read_text(encoding="utf-8"))
+        spec = importlib.util.spec_from_file_location("famas_check_report", gate)
+        if spec is None or spec.loader is None:
+            err("[一致性] 无法加载输出闸 tools/check_report.py")
+        else:
+            gate_mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(gate_mod)
+            gate_words = gate_mod.forbidden_words()
+            for problem in gate_mod.self_test(gate_words):
+                err(f"[一致性] 输出闸自检失败: {problem}")
     except SyntaxError as e:
         err(f"[一致性] 输出闸语法错误: {e}")
+    except Exception as e:  # noqa: BLE001
+        err(f"[一致性] 输出闸自检异常: {type(e).__name__}: {e}")
 
 probe = Path("runs/2026-11-07/field_probe.md")
 if probe.exists():
