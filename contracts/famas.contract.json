@@ -104,7 +104,7 @@
       "fields": ["weakest_assumptions", "counter_signals", "alternative_explanations", "benchmark_sensitivity", "invalidation_conditions", "confidence_cap", "missing_evidence", "checked_modes"],
       "provenance_required": true,
       "layer": "judgment",
-      "note": "五类反证模式逐类检查；synthesis 的 counter_evidence 段必须引用本块"
+      "note": "六类反证模式逐类检查；synthesis 的 counter_evidence 段必须引用本块"
     },
     "decision_log": {
       "fields": ["log_id", "workflow_id", "fund_code", "as_of", "hypothesis", "evidence_refs", "counter_evidence_ref", "conclusion", "invalidation_conditions", "lens", "review_due", "outcome_checked", "calibration_notes", "records"],

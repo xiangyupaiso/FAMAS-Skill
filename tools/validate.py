@@ -441,6 +441,12 @@ rule_anchors = {
     "capabilities/periodic_report_reader.md": ["document_title_match", "rejected_cross_document"],
     "capabilities/devils_advocate.md": ["⑥ 来源身份反证"],
     "capabilities/performance_metrics.md": ["基准版本核对"],
+    "contracts/famas.contract.json": ["六类反证模式"],
+    "core/capability-registry.yaml": ["六类模式"],
+    "judgment/devils-advocate.md": ["六类模式检查清单", "⑥ 来源身份", "六类均无实质发现"],
+    "judgment/framework.md": ["六类反证均无实质发现"],
+    "judgment/README.md": ["六类反证检查清单"],
+    "workflows/judgment/thesis_challenge.yaml": ["check_all_modes: true", "六类反证", "来源身份"],
     "data/gateway.md": ["implausible_value", "指标级权限差异", "文档身份误召回"],
     "data/semantic-fields.yaml": ["versioning", "retrieval_granularity"],
     "policies/source-trust.md": ["文档身份校验", "指标级无权限"],
@@ -452,6 +458,32 @@ for p, needles in rule_anchors.items():
     for n in needles:
         if n not in txt:
             err(f"[一致性] {p} 缺少规则锚点 {n}")
+
+stale_five_mode_patterns = [
+    ("check_all_five_modes", re.compile(r"check_all_five_modes")),
+    ("五类反证", re.compile(r"五类反证")),
+    ("五类模式", re.compile(r"五类模式")),
+    ("五类均无", re.compile(r"五类均无")),
+    ("five-mode/five modes", re.compile(r"\bfive[-_ ]modes?\b", re.I)),
+]
+active_mode_files = sorted(set(
+    glob.glob("capabilities/*.md")
+    + glob.glob("contracts/*.json")
+    + glob.glob("core/*.md")
+    + glob.glob("core/*.yaml")
+    + glob.glob("judgment/*.md")
+    + glob.glob("judgment/*.yaml")
+    + glob.glob("judgment/*.json")
+    + glob.glob("workflows/**/*.yaml", recursive=True)
+    + ["MIGRATION.md", "README.md", "README.en.md", "SKILL.md", "AGENTS.md"]
+))
+for p in active_mode_files:
+    if not Path(p).exists():
+        continue
+    txt = Path(p).read_text(encoding="utf-8")
+    for label, pat in stale_five_mode_patterns:
+        if pat.search(txt):
+            err(f"[一致性] {rel(p)} 仍包含过期五类反证表述: {label}")
 
 gate = Path("tools/check_report.py")
 if not gate.exists():
