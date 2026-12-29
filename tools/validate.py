@@ -785,6 +785,49 @@ for doc, checks in doc_count_checks.items():
             if int(m) != expected_count:
                 err(f"[文档] {doc} 声明的 {label} 数量 {m} != 实际 {expected_count}")
 
+core_docs = [
+    "README.md", "README.en.md", "MIGRATION.md", "SETUP.md", "SKILL.md",
+    "AGENTS.md", "core/SKILL.md", "judgment/README.md",
+    "capabilities/synthesis.md", "templates/decision_memo.md",
+]
+ver_token = r"v?\d+\.\d+(?:\.\d+)?(?:-[A-Za-z0-9]+)?"
+self_transition_patterns = [
+    (
+        "相同版本自迁移",
+        re.compile(
+            rf"(?<![A-Za-z0-9_.-])({ver_token})\s*(?:→|->|到)\s*\1(?![A-Za-z0-9_.-])",
+            re.I,
+        ),
+    ),
+    (
+        "相同版本表头对比",
+        re.compile(rf"\|\s*({ver_token})\s*\|\s*\1\s*\|", re.I),
+    ),
+    (
+        "相同版本分层重复",
+        re.compile(
+            rf"(?<![A-Za-z0-9_.-])({ver_token})\s*(?:的)?架构层\s*\+\s*\1\s*(?:的)?判断层",
+            re.I,
+        ),
+    ),
+    (
+        "相同版本接口自矛盾",
+        re.compile(
+            rf"(?<![A-Za-z0-9_.-])({ver_token})\s*(?:只|已)预留(?:接口|的)\s*(?:[，,]?\s*)?\1(?![A-Za-z0-9_.-])",
+            re.I,
+        ),
+    ),
+]
+for doc in core_docs:
+    dp = Path(doc)
+    if not dp.exists():
+        continue
+    for lineno, line in enumerate(dp.read_text(encoding="utf-8").splitlines(), 1):
+        for label, pat in self_transition_patterns:
+            m = pat.search(line)
+            if m:
+                err(f"[文档] {doc}:{lineno} 存在{label}: {m.group(0).strip()}")
+
 # ---------- 7 合规闸 ----------
 violating = "综合来看该基金值得入手，建议加仓，优先关注，目标价 XX，稳赚无风险收益。"
 compliant = "该基金对稳健型投资者的适配度为中等，需关注规模变化与经理任职状态。"
@@ -1147,6 +1190,87 @@ for p in active_mode_docs:
     if m_five:
         err(f"[一致性] {rel(p)} 仍包含五类反证表述 '{m_five.group(0)}'（应为六类模式）")
 
+mig_path = Path("MIGRATION.md")
+val_txt = Path("tools/validate.py").read_text(encoding="utf-8")
+actual_check_groups = len(re.findall(r"^# -{5,}\s*\d+\s+", val_txt, re.M))
+if mig_path.exists():
+    mig_txt = mig_path.read_text(encoding="utf-8")
+    actual_workflows = len(workflows)
+
+    # 工作流总数与新增数（与 workflows/**/*.yaml 实际文件数核对）
+    m_readme_wf = re.search(r"「(\d+)\s*条工作流」", mig_txt)
+    if not m_readme_wf:
+        err("[一致性] MIGRATION.md 缺少可解析的 README 工作流表引用数")
+    elif int(m_readme_wf.group(1)) != actual_workflows:
+        err(
+            f"[一致性] MIGRATION.md 引用「{m_readme_wf.group(1)} 条工作流」表，"
+            f"与 workflows/ 实际 {actual_workflows} 条不一致"
+        )
+
+    m_tbl_wf = re.search(
+        r"\|\s*工作流\s*\|\s*(\d+)\s*条\s*/\s*\d+\s*类\s*\|\s*\*\*(\d+)\s*条\s*/\s*\d+\s*类\*\*",
+        mig_txt,
+    )
+    if not m_tbl_wf:
+        err("[一致性] MIGRATION.md 缺少可解析的工作流对比表行")
+    else:
+        base_wf, cur_wf = int(m_tbl_wf.group(1)), int(m_tbl_wf.group(2))
+        if cur_wf != actual_workflows:
+            err(
+                f"[一致性] MIGRATION.md 对比表声明 {cur_wf} 条工作流，"
+                f"与 workflows/ 实际 {actual_workflows} 条不一致"
+            )
+        m_added_wf = re.search(r"workflows/judgment/`[^\n]*?新增\s*(\d+)\s*条工作流", mig_txt)
+        if not m_added_wf:
+            err("[一致性] MIGRATION.md 缺少可解析的判断层新增工作流数")
+        else:
+            added_wf = int(m_added_wf.group(1))
+            if added_wf != cur_wf - base_wf:
+                err(
+                    f"[一致性] MIGRATION.md 声明新增 {added_wf} 条工作流，"
+                    f"与 {base_wf} -> {cur_wf} 差值 {cur_wf - base_wf} 不一致"
+                )
+
+    m_unify_wf = re.search(r"\*\*(\d+)\s*条工作流版本统一", mig_txt)
+    if not m_unify_wf:
+        err("[一致性] MIGRATION.md 缺少可解析的工作流版本统一总数")
+    elif int(m_unify_wf.group(1)) != actual_workflows:
+        err(
+            f"[一致性] MIGRATION.md 声明统一 {m_unify_wf.group(1)} 条工作流版本，"
+            f"与 workflows/ 实际 {actual_workflows} 条不一致"
+        )
+
+    # 实测口径陷阱规则数（与 data/gateway.md 实测口径陷阱表行数核对）
+    gw_txt = Path("data/gateway.md").read_text(encoding="utf-8")
+    trap_sec = re.search(r"^###\s+实测口径陷阱.*?\n(.*?)(?=\n---|\n##\s|\Z)", gw_txt, re.M | re.S)
+    if not trap_sec:
+        err("[一致性] data/gateway.md 缺少「实测口径陷阱」章节")
+    else:
+        trap_rows = [
+            line for line in trap_sec.group(1).splitlines()
+            if line.strip().startswith("|")
+            and not re.match(r"^\|\s*[-:|\s]+\|$", line.strip())
+        ]
+        actual_trap_rules = max(0, len(trap_rows) - 1)
+        m_trap = re.search(r"「实测口径陷阱」[^|\n]*?(\d+)\s*条规则", mig_txt)
+        if not m_trap:
+            err("[一致性] MIGRATION.md 缺少可解析的「实测口径陷阱」规则数声明")
+        elif int(m_trap.group(1)) != actual_trap_rules:
+            err(
+                f"[一致性] MIGRATION.md 声明实测口径陷阱 {m_trap.group(1)} 条规则，"
+                f"与 data/gateway.md 实际 {actual_trap_rules} 条不一致"
+            )
+
+    # validate.py 检查组数（与本脚本实际检查组数核对）
+    m_groups = re.search(r"`tools/validate\.py`（[^）\n]*?\*{0,2}(\d+)\s*组\*{0,2}）", mig_txt)
+    if not m_groups:
+        err("[一致性] MIGRATION.md 缺少可解析的 tools/validate.py 检查组数声明")
+    elif int(m_groups.group(1)) != actual_check_groups:
+        err(
+            f"[一致性] MIGRATION.md 声明 validate.py {m_groups.group(1)} 组检查，"
+            f"与实际 {actual_check_groups} 组不一致"
+        )
+
 # ---------- 9 单一入口（平台无关） ----------
 root_skill = Path("SKILL.md")
 if not root_skill.exists():
@@ -1253,7 +1377,7 @@ print(f"FAMAS v2.0 校验 | 非隐藏文件 {len(non_dot_files)}（不含 .gitig
       f"| YAML {len(yamls)} | JSON {len(jsons)} | 工作流 {len(workflows)} "
       f"| 能力 {len(cap_ids)} | 语义字段 {len(fields_def)} | 契约块 {len(blocks)} "
       f"| 模板 {len(templates)} | provider {len(glob.glob('data/providers/*.yaml'))}")
-print(f"10 组检查完成 | 错误 {len(errors)} | 警告 {len(warnings)} | "
+print(f"{actual_check_groups} 组检查完成 | 错误 {len(errors)} | 警告 {len(warnings)} | "
       f"禁止词 {len(words)} 条（越界样例命中 {len(hits_bad)}）")
 for e in errors:
     print("  ERROR  ", e)
