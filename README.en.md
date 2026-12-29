@@ -140,12 +140,12 @@ The mapping **lives only in the session** and is never written back to the repo.
 |---|---:|---|
 | `core` | 4 | Single-fund deep dive, universe screening, portfolio diagnosis, monitoring |
 | `lifecycle` | 4 | Suitability check, **fund replacement**, goal back-solving, periodic review |
-| `events` | 4 | Quarterly holdings shift, **periodic report deep read**, alert → re-assessment loop, corporate actions / manager changes |
-| `research` | 4 | A/C share-class & ETF feeder cost breakeven, pseudo-diversification look-through, skill vs luck, sponsor concentration |
+| `events` | 5 | Quarterly holdings shift, **periodic report deep read**, alert → re-assessment loop, corporate action impact, manager change impact |
+| `research` | 6 | A/C share-class & ETF feeder cost breakeven, pseudo-diversification look-through, skill vs luck, sponsor concentration, **manager narrative drift**, **prospectus clause consistency** |
 | `data-quality` | 2 | Cross-source verification, conclusion provenance audit |
 | `judgment` | 3 | Thesis stress test, quarterly calibration, institutional evidence check |
 
-Three further research workflows cover **manager narrative drift**, **prospectus clause consistency** and **cross-period report comparison**. The alert → re-assessment loop closes the v1 gap where alerts were raised but never revisited.
+Cross-period comparison is supported via the `compare_periods` parameter in `events/periodic_report_deep_read` and `research/manager_narrative_drift`, rather than as a separate workflow. The alert → re-assessment loop closes the v1 gap where alerts were raised but never revisited.
 
 ---
 
