@@ -427,15 +427,44 @@ for p in sorted(glob.glob("data/providers/*.yaml")):
     d = parsed.get(rel(p)) or {}
     if not isinstance(d, dict):
         continue
-    overlap = set(d.get("coverage", [])) & set(d.get("known_gaps", []))
+    cov_set = set(d.get("coverage", []) or [])
+    gaps_set = set(d.get("known_gaps", []) or [])
+    overlap = cov_set & gaps_set
     if overlap:
         err(f"[一致性] provider {rel(p)} 的 coverage 与 known_gaps 冲突: {sorted(overlap)}")
     for k, v in (d.get("trust_by_source_type") or {}).items():
         if v not in {"L1", "L2", "L3", "L4"}:
             err(f"[一致性] provider {rel(p)} 的 trust_by_source_type.{k} 非法等级 {v}")
-    for f in d.get("known_gaps", []):
+    for f in d.get("known_gaps", []) or []:
         if f not in fields_def:
             err(f"[一致性] provider {rel(p)} 的 known_gaps 含未定义字段 {f}")
+    raw_partial = d.get("partial_coverage_notes")
+    if raw_partial is not None:
+        if not isinstance(raw_partial, dict):
+            err(f"[一致性] provider {rel(p)} 的 partial_coverage_notes 必须为映射")
+        else:
+            for f in raw_partial:
+                if f not in fields_def:
+                    err(f"[一致性] provider {rel(p)} 的 partial_coverage_notes 含未定义字段 {f}")
+            orphan_partial = set(raw_partial) - cov_set
+            if orphan_partial:
+                err(f"[一致性] provider {rel(p)} 的 partial_coverage_notes 含未列入 coverage 的字段: {sorted(orphan_partial)}")
+    raw_na = d.get("not_applicable")
+    if raw_na is not None:
+        if isinstance(raw_na, dict):
+            na_set = set(raw_na.keys())
+        elif isinstance(raw_na, list):
+            na_set = set(raw_na)
+        else:
+            err(f"[一致性] provider {rel(p)} 的 not_applicable 必须为映射或列表")
+            na_set = set()
+        for f in sorted(na_set):
+            if f not in fields_def:
+                err(f"[一致性] provider {rel(p)} 的 not_applicable 含未定义字段 {f}")
+        if na_set & cov_set:
+            err(f"[一致性] provider {rel(p)} 的 not_applicable 与 coverage 冲突: {sorted(na_set & cov_set)}")
+        if na_set & gaps_set:
+            err(f"[一致性] provider {rel(p)} 的 not_applicable 与 known_gaps 冲突: {sorted(na_set & gaps_set)}")
 
 rule_anchors = {
     "judgment/veto-rules.yaml": ["cross_document_recall", "benchmark_version_change"],
@@ -495,8 +524,24 @@ else:
     except SyntaxError as e:
         err(f"[一致性] 输出闸语法错误: {e}")
 
-probe = Path("runs/2026-11-07/field_probe.md")
-if probe.exists():
+probe_providers: dict[str, list[tuple[str, dict]]] = {}
+for p in sorted(glob.glob("data/providers/*.yaml")):
+    d = parsed.get(rel(p)) or {}
+    if not isinstance(d, dict):
+        continue
+    m_probe = re.search(r"(runs/[^\s）)\"']+/field_probe\.md)", str(d.get("facts_source", "")))
+    if m_probe:
+        probe_providers.setdefault(m_probe.group(1), []).append((rel(p), d))
+
+probe_files = sorted(
+    set(probe_providers.keys())
+    | ({"runs/2026-11-07/field_probe.md"} if Path("runs/2026-11-07/field_probe.md").exists() else set())
+)
+for probe_rel in probe_files:
+    probe = Path(probe_rel)
+    if not probe.exists():
+        err(f"[一致性] facts_source 引用的探测表不存在: {probe_rel}")
+        continue
     ptxt = probe.read_text(encoding="utf-8")
     rows = re.findall(
         r"^\|\s*`([a-z_]+)`\s*\|\s*\*{0,2}(OK|PARTIAL|MISS|N/A)\*{0,2}\s*\|",
@@ -506,13 +551,67 @@ if probe.exists():
     actual = (counts["OK"], counts["PARTIAL"], counts["MISS"], counts["N/A"])
     m = re.search(r"\*\*统计\*\*：OK (\d+) · PARTIAL (\d+) · MISS (\d+) · N/A (\d+)", ptxt)
     if not m:
-        warn("[一致性] field_probe.md 缺少可解析的覆盖统计行")
+        warn(f"[一致性] {probe_rel} 缺少可解析的覆盖统计行")
     else:
         declared = tuple(int(x) for x in m.groups())
         if declared != actual:
-            err(f"[一致性] 覆盖表统计不一致：声明 {declared}，实际 {actual}")
+            err(f"[一致性] {probe_rel} 覆盖表统计不一致：声明 {declared}，实际 {actual}")
         if sum(actual) != len(fields_def):
-            err(f"[一致性] 覆盖表字段数 {sum(actual)} != 语义字段字典 {len(fields_def)}")
+            err(f"[一致性] {probe_rel} 覆盖表字段数 {sum(actual)} != 语义字段字典 {len(fields_def)}")
+    for prov_rel, d in probe_providers.get(probe_rel, []):
+        cov_set = set(d.get("coverage", []) or [])
+        partial_set = (
+            set(d["partial_coverage_notes"].keys())
+            if isinstance(d.get("partial_coverage_notes"), dict)
+            else set()
+        )
+        gaps_set = set(d.get("known_gaps", []) or [])
+        raw_na = d.get("not_applicable")
+        na_set = (
+            set(raw_na.keys())
+            if isinstance(raw_na, dict)
+            else (set(raw_na) if isinstance(raw_na, list) else set())
+        )
+        for field, status in rows:
+            if field not in fields_def:
+                err(f"[一致性] {probe_rel} 含未定义语义字段 {field}")
+                continue
+            if status == "OK":
+                if field not in cov_set:
+                    err(f"[一致性] {prov_rel} vs {probe_rel}: OK 字段 {field} 未列入 coverage")
+                if field in partial_set:
+                    err(f"[一致性] {prov_rel} vs {probe_rel}: OK 字段 {field} 不应出现在 partial_coverage_notes")
+                if field in gaps_set:
+                    err(f"[一致性] {prov_rel} vs {probe_rel}: OK 字段 {field} 不应出现在 known_gaps")
+                if field in na_set:
+                    err(f"[一致性] {prov_rel} vs {probe_rel}: OK 字段 {field} 不应出现在 not_applicable")
+            elif status == "PARTIAL":
+                if field not in cov_set:
+                    err(f"[一致性] {prov_rel} vs {probe_rel}: PARTIAL 字段 {field} 未列入 coverage")
+                if field not in partial_set:
+                    err(f"[一致性] {prov_rel} vs {probe_rel}: PARTIAL 字段 {field} 缺少 partial_coverage_notes")
+                if field in gaps_set:
+                    err(f"[一致性] {prov_rel} vs {probe_rel}: PARTIAL 字段 {field} 不应出现在 known_gaps")
+                if field in na_set:
+                    err(f"[一致性] {prov_rel} vs {probe_rel}: PARTIAL 字段 {field} 不应出现在 not_applicable")
+            elif status == "MISS":
+                if field not in gaps_set:
+                    err(f"[一致性] {prov_rel} vs {probe_rel}: MISS 字段 {field} 未列入 known_gaps")
+                if field in cov_set:
+                    err(f"[一致性] {prov_rel} vs {probe_rel}: MISS 字段 {field} 不应出现在 coverage")
+                if field in partial_set:
+                    err(f"[一致性] {prov_rel} vs {probe_rel}: MISS 字段 {field} 不应出现在 partial_coverage_notes")
+                if field in na_set:
+                    err(f"[一致性] {prov_rel} vs {probe_rel}: MISS 字段 {field} 不应出现在 not_applicable")
+            elif status == "N/A":
+                if field not in na_set:
+                    err(f"[一致性] {prov_rel} vs {probe_rel}: N/A 字段 {field} 未列入 not_applicable")
+                if field in cov_set:
+                    err(f"[一致性] {prov_rel} vs {probe_rel}: N/A 字段 {field} 不应出现在 coverage")
+                if field in partial_set:
+                    err(f"[一致性] {prov_rel} vs {probe_rel}: N/A 字段 {field} 不应出现在 partial_coverage_notes")
+                if field in gaps_set:
+                    err(f"[一致性] {prov_rel} vs {probe_rel}: N/A 字段 {field} 不应出现在 known_gaps")
 
 router_path = Path("core/router.md")
 if not router_path.exists():
