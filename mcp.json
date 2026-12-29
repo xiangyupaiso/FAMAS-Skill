@@ -42,7 +42,8 @@
     "juyuan",
     "shzq-jihui",
     "swhy-research",
-    "xinhua-finance"
+    "xinhua-finance",
+    "wind-alice"
   ],
   "_optional_providers_note": "按需在 data/providers/ 下查看对应配置说明后加入；未配置的数据源会被 Core 自动跳过。"
 }

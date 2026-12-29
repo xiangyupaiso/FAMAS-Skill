@@ -8,7 +8,7 @@
 ![license](https://img.shields.io/badge/license-MIT-green.svg)
 ![workflows](https://img.shields.io/badge/workflows-24-2f6da8.svg)
 ![MCP](https://img.shields.io/badge/MCP-ready-blue.svg)
-![validation](https://img.shields.io/badge/checks-0%20errors-brightgreen.svg)
+[![validation](https://github.com/xiangyupaiso/FAMAS-Skill/actions/workflows/validate.yml/badge.svg)](https://github.com/xiangyupaiso/FAMAS-Skill/actions/workflows/validate.yml)
 
 **一个 Core · 24 条自由组合的工作流 · 登录一次数据源，之后自动调用**
 

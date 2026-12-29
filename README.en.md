@@ -8,7 +8,7 @@
 ![license](https://img.shields.io/badge/license-MIT-green.svg)
 ![workflows](https://img.shields.io/badge/workflows-24-2f6da8.svg)
 ![MCP](https://img.shields.io/badge/MCP-ready-blue.svg)
-![validation](https://img.shields.io/badge/checks-0%20errors-brightgreen.svg)
+[![validation](https://github.com/xiangyupaiso/FAMAS-Skill/actions/workflows/validate.yml/badge.svg)](https://github.com/xiangyupaiso/FAMAS-Skill/actions/workflows/validate.yml)
 
 **One core · 24 composable workflows · Sign in to your data source once, then let it run**
 
