@@ -31,10 +31,11 @@
     },
     "akshare": {
       "_type": "stdio-local",
-      "command": "<本地 AKShare MCP 封装的启动命令>",
-      "args": [],
+      "command": "python3",
+      "args": ["tools/akshare_mcp_server.py"],
       "env": {},
-      "_note": "开源封装，可信度 L3，仅作补充；无 SLA、无数据再分发授权"
+      "_uvx_alternative": "uvx --from . --with mcp --with akshare famas-akshare-mcp",
+      "_note": "仓库内置纯 Python 本地 stdio 适配器（先执行 pip install -e '.[mcp]'）；无需 API Key，固定标记 confidence: L3 与 second_hand: true，仅作补充源；无 SLA、无数据再分发授权，不得绕过 trust_min: L1/L2"
     },
     "wind-alice": {
       "_type": "host-managed-connector",

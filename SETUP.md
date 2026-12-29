@@ -25,11 +25,62 @@ FAMAS 不绑定厂商。按你的账号条件选一个或多个，Core 会按 `p
 
 | 组合 | 适合 | 包含 |
 |---|---|---|
-| **免费起步** | 只想先跑通链路 | `tushare`（需 token）+ `akshare`（本地开源，L3） |
+| **零账号离线演练** | 刚克隆仓库、无任何密钥，3 分钟跑通完整框架与输出闸 | 内置 `fixtures/demo/` 虚构合成夹具 + `tools/demo_runner.py`（全报告带 `SIMULATED` 水印） |
+| **免费起步** | 个人用户想用免费公开行情试跑基础档案与历史净值 | 内置 `akshare` 本地 stdio MCP（`tools/akshare_mcp_server.py`，零密钥、L3）+ 可选 `tushare`（需 token） |
 | **基金分析推荐** | 个人投资者做基金深度分析 | 基金评价类（`shzq-jihui`）+ 综合行情类（`ifind` 或 `eastmoney-miaoxiang`）+ `tushare` 兜底 |
 | **专业投研** | 已有机构终端账号 | `wind-alice` / `wind-aifin` + `juyuan`（高互补）或 `ifind` + `swhy-research`（机构客户）+ `xinhua-finance` |
 
 > 各厂商覆盖字段、授权方式、等级见 `data/providers/*.yaml`。**接入地址、工具名、额度与开通条件以厂商官方文档为准**，本仓库只声明语义需求，不内置端点。
+
+### 1.1 零账号起步：离线演练与免费本地 AKShare MCP
+
+#### 方式一：离线模拟演练（断网、零密钥、3 分钟跑通）
+
+```bash
+# 1. 安装基础依赖（含 PyYAML）
+pip install -e .
+
+# 2. 校验仓库结构（严格模式）
+python3 tools/validate.py --strict
+
+# 3. 运行端到端离线演练（自动执行契约校验、六类反证、一票否决与 check_report 输出闸）
+python3 tools/demo_runner.py
+```
+
+演练报告默认输出至 `runtime/demo_report.md`（已被 `.gitignore` 忽略），并在标题、摘要与每个数据块显式标注 `SIMULATED / 离线模拟演练数据，非真实市场事实`。未开启演练模式查询真实基金时，系统绝不静默回退到模拟夹具。
+
+#### 方式二：一键启动免费本地 AKShare stdio MCP（L3 补充源，无需 API Key）
+
+```bash
+# 1. 安装基础依赖与可选 MCP 组（含 mcp SDK 与 akshare）
+pip install -e ".[mcp]"
+
+# 2. 离线自检工具清单与 L3 provenance 结构
+python3 tools/akshare_mcp_server.py --self-check
+
+# 3. 启动本地 stdio MCP 服务（任选其一）
+python3 tools/akshare_mcp_server.py
+# 或安装后直接运行 console script：
+famas-akshare-mcp
+# 或通过 uvx 单命令启动：
+uvx --from . --with mcp --with akshare famas-akshare-mcp
+```
+
+在宿主客户端本地未跟踪配置（如 `mcp.local.json`）中填入以下片段即可通过 `tools/list` 探测 6 个基础语义字段（`fund_basic` / `fund_nav_history` / `fund_nav` / `index_quotes` / `fund_universe` / `fund_announcements`）：
+
+```json
+{
+  "mcpServers": {
+    "akshare": {
+      "command": "python3",
+      "args": ["tools/akshare_mcp_server.py"],
+      "env": {}
+    }
+  }
+}
+```
+
+> **L3 可信度边界**：`tools/akshare_mcp_server.py` 返回的所有记录强制携带 `confidence: L3`、`second_hand: true` 与精确抓取时点，仅作补充源，**不得覆写或绕过 `trust_min: L1` 或 `trust_min: L2` 的能力门槛**；不满足可信度要求的字段仍会按 `data/gateway.md` 写入 `missing_fields`。
 
 ---
 

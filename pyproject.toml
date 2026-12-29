@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "famas-skill"
+version = "2.0.0"
+description = "FAMAS v2.0 — Fund Analysis & Monitoring Agent System tools, offline demo runner, and local AKShare MCP adapter"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = [
+    "PyYAML>=6.0",
+]
+
+[project.optional-dependencies]
+mcp = [
+    "mcp>=1.2.0",
+    "akshare>=1.14.0",
+]
+
+[project.scripts]
+famas-demo = "tools.demo_runner:main"
+famas-akshare-mcp = "tools.akshare_mcp_server:main"
+
+[tool.setuptools]
+packages = ["tools"]
