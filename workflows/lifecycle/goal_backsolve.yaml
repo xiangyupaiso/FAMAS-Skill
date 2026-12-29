@@ -15,9 +15,12 @@ steps:
   - use: macro_context
     with: {as_of: "$runtime.as_of"}
   - use: universe_scan
-    with: {preference: "$inputs.goal.category", scope: "all"}
-  - use: cost_model
-    with: {horizon: "$inputs.horizon"}
+    with: {preference: "$inputs.goal", scope: "all"}
+  - loop:
+      over: "$steps.universe_scan.candidate_pool"
+      use: cost_model
+      with: {horizon: "$inputs.horizon"}
+      as: candidate_costs
   - use: devils_advocate
     with: {upstream_blocks: "$steps"}
   - use: synthesis

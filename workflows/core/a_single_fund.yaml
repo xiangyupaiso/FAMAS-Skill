@@ -8,9 +8,7 @@ inputs:
   lookback: {type: string, required: false, default: "3y"}
   lens: {type: string, required: false, default: "retail"}
 defaults:
-  style_drift_sigma: 1.0
-  capacity_threshold_yi: 100
-  liquidation_line_yi: 2
+  veto_rules_ref: "judgment/veto-rules.yaml"
 steps:
   - use: fund_profile
     with: {fund_code: "$inputs.fund_code"}
@@ -30,4 +28,4 @@ render: rating_card
 notes:
   - "对应 v1 Workflow A；事实层并行化，观点只在 synthesis 出现一次"
   - "用户说'只看费率/经理'时由编排器裁剪本 DAG，不新增工作流"
-  - "一票否决项由 synthesis 按 capabilities/synthesis.md 第二节检查"
+  - "一票否决项（全部 9 项及默认阈值）以 judgment/veto-rules.yaml 为唯一定义源，由 synthesis 在评分前全量检查"

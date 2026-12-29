@@ -186,14 +186,14 @@ The run produced `confidence_cap = weak` (target-document section not retrieved,
 
 ```bash
 pip install -e .                                     # Install PyYAML dependency & CLI entry points (or use uv run famas-validate / pip install -r requirements.txt)
-famas-validate --strict                              # 10 structural, manifest & onboarding sync check groups (warnings fail)
+famas-validate --strict                              # 11 structural, manifest, sync & binding check groups (warnings fail)
 famas-check-report --strict                          # output gate for every report under runs/
 # Backward-compatible direct script usage:
 python3 tools/validate.py --strict                   # equivalent to famas-validate --strict
 python3 tools/check_report.py --path <PATH> --strict # scan a specific file/dir and treat warnings as failures
 ```
 
-Both checkers pass in normal and strict mode with **0 errors, 0 warnings** (24 workflows / 11 capabilities / 38 semantic fields / 13 contract blocks / 7 templates / 11 providers / 28 forbidden terms). Negative tests inject defects and reliably fail with exit code 1.
+Both checkers pass in normal and strict mode with **0 errors, 0 warnings** (24 workflows / 11 capabilities / 38 semantic fields / 13 contract blocks / 8 templates / 11 providers / 28 forbidden terms). Negative tests inject defects and reliably fail with exit code 1.
 
 **Still bounded by external conditions**: full text of the target fund's §4.4 section, a second authorised data source (true cross-source verification), full research reports and assumption tables, and on-disk decision logs (opt-in). None of these are filled with estimates — they degrade explicitly into `missing_fields`.
 
@@ -209,11 +209,11 @@ FAMAS-Skill-v2.0/
 ├── judgment/                # Framework / counter-evidence / decision log / calibration / lenses / vetoes
 ├── workflows/               # 24 declarative YAMLs in 6 categories
 ├── contracts/               # Single field contract
-├── templates/               # 7 render-only templates
+├── templates/               # 8 render-only templates
 ├── policies/                # Compliance, trust grading, forbidden-term source of truth
 ├── triggers/                # Monitoring thresholds (not an agent)
 ├── data/                    # Gateway + semantic field dictionary + providers/ (11)
-├── tools/                   # validate.py (10 groups) + check_report.py (output gate)
+├── tools/                   # validate.py (11 groups) + sync_router.py + check_report.py (output gate)
 ├── runs/                    # One-off real-data artefacts, never used for routing
 ├── SETUP.md                 # MCP authorisation guide
 ├── mcp.json                 # Config structure template, all ${...} placeholders

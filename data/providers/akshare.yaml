@@ -24,7 +24,6 @@ coverage:
   - fund_nav
   - index_quotes
   - fund_universe
-  - fund_announcements
 
 tool_names: "runtime-discovered via tools/list（若封装为 MCP）；否则由网关本地适配"
 endpoint: "本地进程，无远程端点"

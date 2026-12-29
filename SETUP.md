@@ -27,7 +27,7 @@ FAMAS 不绑定厂商。按你的账号条件选一个或多个，Core 会按 `p
 |---|---|---|
 | **免费起步** | 只想先跑通链路 | `tushare`（需 token）+ `akshare`（本地开源，L3） |
 | **基金分析推荐** | 个人投资者做基金深度分析 | 基金评价类（`shzq-jihui`）+ 综合行情类（`ifind` 或 `eastmoney-miaoxiang`）+ `tushare` 兜底 |
-| **专业投研** | 已有机构终端账号 | `wind-aifin` + `ifind` + `swhy-research`（机构客户）+ `xinhua-finance` |
+| **专业投研** | 已有机构终端账号 | `wind-alice` / `wind-aifin` + `juyuan`（高互补）或 `ifind` + `swhy-research`（机构客户）+ `xinhua-finance` |
 
 > 各厂商覆盖字段、授权方式、等级见 `data/providers/*.yaml`。**接入地址、工具名、额度与开通条件以厂商官方文档为准**，本仓库只声明语义需求，不内置端点。
 
@@ -130,10 +130,28 @@ data/gateway.md 读取 data/semantic-fields.yaml 得到字段定义与 trust_min
 - 实测可跑通：档案、业绩、净值序列、持仓、财务、持有人、指数快照、全市场筛选、管理人公司、公告与定期报告片段、合同条款；38 个语义字段中 **10 项完整可用、12 项部分可用**（补测后）。
 - **已知限制**：文档检索能取到季报/中期报告/招募说明书片段，但**跨文档误召回严重**——以章节标题检索时返回的常是其他基金的同名章节。必须做 `document_title_match` 硬校验；目标文档章节未命中时「说的 vs 做的」「叙事漂移」两条判断链路输出"无法对照"并下调结论强度，不会编造管理人表述。
 - **口径注意**：`benchmark` 需核对生效日与变更公告；场外基金（`.OF`）净值序列走业绩接口的净值族，不走 K 线接口；宏观 EDB 存在指标级权限差异；新闻检索可能夹带券商研报摘录，按 L3 二手处理。详见 `data/gateway.md` 第四节。
-- 首次运行本地校验脚本前推荐执行 `pip install -e .`（自动安装 `PyYAML` 依赖并注册 `famas-validate` / `famas-check-report` 命令；也可使用 `uv run famas-validate`、`pip install -r requirements.txt` 或 `pip install pyyaml`）；仓库结构自检用 `famas-validate --strict`（或 `python3 tools/validate.py --strict`，警告也视为失败）；交付前用 `famas-check-report --strict`（或 `python3 tools/check_report.py`）扫描 `runs/`，也可通过 `--path <文件或目录>` 或 `--root <仓库目录>` 指定目标，输出闸通过才算完成。
+- 首次运行本地校验脚本前推荐执行 `pip install -e .`（自动安装 `PyYAML` 依赖并注册 `famas-validate` / `famas-check-report` 命令；也可使用 `uv run famas-validate`、`pip install -r requirements.txt` 或 `pip install pyyaml`）；交付前与推送前请在仓库根目录执行 `famas-validate --strict && famas-check-report --strict`（或向后兼容的 `python3 tools/validate.py --strict && python3 tools/check_report.py --strict`，也可通过 `--path <文件或目录>` 或 `--root <仓库目录>` 指定目标），前者负责全仓结构、清单与跨层一致性校验并实跑输出闸，后者负责对 `runs/` 下产物做合规、口径与溯源门禁。仓库的 GitHub Actions CI（[`.github/workflows/validate.yml`](.github/workflows/validate.yml)）会在每次 `push` 与 `pull_request` 上自动执行上述 `--strict` 检查与单元测试。
 - 该记录是一次性会话观测，**不是静态工具名映射**；实际调用仍以运行时 `tools/list` 探测为准。
 
 其他连接器按第 2 节授权后，走同一套第 5 节自检即可，不需要改工作流。
+
+### 5.2 新增数据源标准探针流程
+
+接入任意第二商业数据源（如高互补的 `juyuan` 或 `ifind`）并希望沉淀可核验的实测记录时，按以下 5 步执行，**不需要修改任何 `workflows/*.yaml`**：
+
+1. **完成宿主授权与模板对齐**：参照根 [`mcp.json`](mcp.json) 模板与第 2 节在宿主客户端完成授权（凭据与真实端点只留在本地宿主或环境变量，禁止写入仓库）；确认 [`data/providers/`](data/providers/wind-alice.yaml) 对应声明文件的 `priority` 与其他数据源不冲突（同优先级消歧顺序见 [`data/gateway.md`](data/gateway.md) 第三节）。
+2. **触发首启自检与跨源交叉校验**：对 FAMAS 说 **「检查一下数据源」** 或针对目标基金运行 `workflows/data-quality/cross_source_verify.yaml`。DataGateway 会在运行时调用 `tools/list` 探测实际工具（禁止静态写回工具名），并在多源重叠字段上输出口径对齐结果与 `source_conflicts`（不再走单源降级）。
+3. **按统一模板归档探针报告**：复制 [`templates/field_probe.md`](templates/field_probe.md) 为 `runs/<YYYY-MM-DD>/field_probe_<provider>.md`，逐项填写：
+   - 连接状态、授权方式与**混合可信度判定（`trust_by_source_type`）**（若同时返回一手披露原文与结构化接口，必须声明 `disclosure_original: L1` / `structured_api: L2`，防止 `trust_min: L1` 字段被整体 `L2` 误过滤）；
+   - 全部 38 个语义字段的逐项状态（`OK` / `PARTIAL` / `MISS` / `N/A`）与表尾 `**统计**` 行；
+   - 跨源交叉校验与分歧样例（`source_conflicts`），以及本轮发现的口径陷阱与权限边界。
+4. **回填 `data/providers/<provider>.yaml`**：根据实测结果补全 `verified_on`、`trust_by_source_type`、`partial_coverage_notes`、`known_gaps`（不得与 `coverage` 存在交集）与 `facts_source`；保持 `tool_names: "runtime-discovered via tools/list"`，不写入任何厂商工具名、端点 URL 或密钥。
+5. **运行自动化门禁**：执行以下两条命令，全部返回退出码 `0` 后再提交：
+   ```bash
+   python tools/validate.py --strict
+   python tools/check_report.py --path runs/<YYYY-MM-DD>/field_probe_<provider>.md
+   ```
+   `validate.py` 会自动扫描全部 `runs/*/field_probe*.md` 核对 38 字段统计口径，并校验 `priority` 全局唯一性、`mcp.json` 与 `data/providers/*.yaml` 清单一致性以及 `templates/field_probe.md` 字段对齐。
 
 ---
 
