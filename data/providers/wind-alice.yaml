@@ -31,9 +31,12 @@ capability_hints:
   - nav_series
   - index_series
   - market_quotes
-  - fund_analytics
+  - fund_universe
+  - fund_screening
   - manager_data
   - announcement_feed
+  - macro_data
+  - news_announcements
 
 coverage:
   - fund_basic

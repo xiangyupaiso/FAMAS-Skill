@@ -24,7 +24,7 @@
 1 收集请求    汇总本次 DAG 所有能力的 requires 与 optional_requires，去重（optional_requires 缺失时仅记入 missing_fields 提示，不阻断能力核心计算）
 2 选源        按 provider.priority 与字段 trust_min 过滤；未连接/未授权/scope 不足的源剔除
 3 探测        对候选源调用 tools/list，取得本次会话真实可用的工具清单
-4 映射        按 capability_hints 与工具描述，生成 语义字段 -> 工具名 + 参数 的临时映射表
+4 映射        按受控词表（data/semantic-fields.yaml#capability_vocabulary）对齐的 provider_hints / capability_hints 与工具描述，生成 语义字段 -> 工具名 + 参数 的临时映射表
 5 取数        执行调用；口径归一（单位、复权、频率、报告期、份额类别、时区）
 6 质检        冲突检测、时效校验、provenance 注入 -> 输出事实块
 ```
@@ -37,11 +37,12 @@
 
 ```
 候选 = 已连接 && 已授权 && 该字段在 coverage 中 && trust >= field.trust_min && trust >= capability.trust_min
-排序 = trust 升序(L1 优先) -> provider.priority 升序 -> 本次会话已成功调用过的源优先
+排序 = trust 升序(L1 优先) -> provider.priority 升序 -> 已实测源优先（具备 verified_on） -> 本次会话已成功调用过的源优先 -> provider.id 字典序升序
 执行 = 取首个；失败则按降级路径尝试次优源
 ```
 
 - 能力注册表的 `trust_min` 与字段的 `trust_min` **取更严者**
+- **同优先级确定性消歧**：仓库内 `data/providers/*.yaml` 的 `priority` 须全局唯一（由 `tools/validate.py` 强制校验）；若运行时仍出现同 `trust` 且同 `priority` 的候选源（例如本地自定义覆盖），严格按「已实测源优先（具备 `verified_on`）→ 本次会话已成功调用过的源优先 → `provider.id` 字典序升序」确定性排序，避免路由漂移
 - 未通过过滤的字段 → 写入 `missing_fields`，依赖它的计算跳过（`optional_requires` 缺失时仅记入 `missing_fields` 提示，不阻断能力核心计算）
 - 不允许为了满足字段而降低可信度等级
 - **混合可信度 provider**（2026-11-07 首跑新增）：同一连接器可同时提供一手披露文件与结构化接口。若 provider 声明了 `trust_by_source_type`，选源时按**字段所走的来源类型**取对应等级，而不是按 `trust` 整体值一刀切。例：公告 / 定期报告 / 招募说明书原文片段走 `disclosure_original: L1`，档案 / 业绩 / 持仓 / 财务等结构化接口走 `structured_api: L2`。否则 `trust_min: L1` 的字段会被一个整体标 L2 的源错误过滤。
@@ -126,10 +127,11 @@ method       计算方法与参数假设
 
 ## 七、新增数据源（换源不改工作流）
 
-1. 在 `data/providers/` 新增一个 YAML，声明 `id`、`auth`、`trust`、`priority`、`capability_hints`、`coverage`
-2. 在 `mcp.json` 模板里加一段占位配置，在 `SETUP.md` 补一节登录引导
-3. 首启自检（`data-quality/cross_source_verify` 轻量模式）确认字段覆盖
-4. **不需要改动任何工作流、能力单元、模板或合规文件**
+1. 在 `data/providers/` 新增一个 YAML，声明 `id`、`auth`、`trust`、`priority`、`capability_hints`、`coverage`；其中 `capability_hints` 必须取自 `data/semantic-fields.yaml` 的受控词表 `capability_vocabulary`，且需与 `coverage` 字段的 `provider_hints` 保持非空交集、不留悬空提示
+2. 运行 `python tools/validate.py --strict` 校验受控词表、覆盖交集与引用一致性
+3. 在 `mcp.json` 模板里加一段占位配置，在 `SETUP.md` 补一节登录引导
+4. 首启自检（`data-quality/cross_source_verify` 轻量模式）确认字段覆盖
+5. **不需要改动任何工作流、能力单元、模板或合规文件**
 
 ---
 

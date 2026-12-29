@@ -8,17 +8,18 @@ FAMAS v2.0 一致性校验器
 
 依赖：PyYAML（pip install -r requirements.txt 或 pip install pyyaml）；标准库 json / re / glob / pathlib。
 
-覆盖 10 组检查：
+覆盖 11 组检查：
   1 语法        所有 YAML / JSON 可解析
   2 引用        能力注册 → 契约块 / 语义字段（含 optional_requires 与孤立字段检查）/ 能力文件；provider coverage；veto-rules 契约路径
-  3 模板        模板占位符 → 契约字段；envelope 引用 → 契约/工作流 inputs
-  4 编排        include 展开（含 synthesis / devils_advocate 抑制）、环检测、判断层顺序、render 存在
+  3 模板        Jinja {% for %}/{% if %} 作用域与循环变量 item_fields 校验、完整点路径、按渲染工作流校验 inputs 与契约块覆盖
+  4 编排        include 展开（含 synthesis / devils_advocate 抑制）、嵌套 loop/conditional 递归、环检测、判断层顺序、render 存在
   5 覆盖        能力所需语义字段的 provider 覆盖（assumption-driven 允许豁免）
-  6 文档        markdown 相对链接、中英文免责声明、动态版本号与 README 数量一致性
+  6 文档        全仓 markdown 相对链接、中英文免责声明、动态版本号与 README 数量一致性
   7 合规闸      禁止词表能拦截越界样例且不误杀合规样例
-  8 一致性补强  工作流版本、provider 与 mcp.json 声明自洽、规则锚点、输出闸自检、覆盖表统计
+  8 一致性补强  工作流版本、provider 与 mcp.json 占位符自洽、规则锚点、输出闸实跑（含自检）、动态 field_probe 统计、跨层路由/判断/触发校验
   9 单一入口    根 SKILL.md 存在且平台无关、三平台目录已删、双语 README 声明兼容
  10 同步防漂移  data/providers/*.yaml 与 mcp.json 对齐、token 占位符规范、SETUP.md 宿主列表、PyYAML 依赖说明
+ 11 路由与绑定  core/router.md 同步、能力必填入参满足、变量路径与 $runtime 合法性、include 展开去重、监控规则字段覆盖
 
 退出码：0 = 通过；1 = 有错误；2 = --strict 且有警告。
 本脚本只做结构验证，不取任何行情数据、不产出任何数值结论。
@@ -27,10 +28,10 @@ from __future__ import annotations
 
 import ast
 import glob
-import importlib.util
 import json
 import os
 import re
+import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
@@ -81,6 +82,18 @@ sem = parsed.get("data/semantic-fields.yaml") or {}
 contract = parsed.get("contracts/famas.contract.json") or {}
 caps = reg.get("capabilities", []) if isinstance(reg, dict) else []
 fields_def = sem.get("fields", {}) if isinstance(sem, dict) else {}
+vocab_def = sem.get("capability_vocabulary") if isinstance(sem, dict) else None
+if not isinstance(vocab_def, dict) or not vocab_def:
+    err("[引用] data/semantic-fields.yaml 缺少非空的 capability_vocabulary 受控词表")
+    vocab_def = {}
+else:
+    for hname, hmeta in vocab_def.items():
+        if not isinstance(hmeta, dict) or not str(hmeta.get("desc", "")).strip():
+            err(f"[引用] capability_vocabulary.{hname} 缺少有效的 desc 说明")
+local_only_hints = {
+    h for h, meta in vocab_def.items()
+    if isinstance(meta, dict) and meta.get("local_only") is True
+}
 blocks = contract.get("blocks", {}) if isinstance(contract, dict) else {}
 envelope_prop_defs = (contract.get("envelope", {}) or {}).get("properties", {}) if isinstance(contract, dict) else {}
 envelope_props = set(envelope_prop_defs)
@@ -145,11 +158,31 @@ for v in (veto_doc.get("vetoes") or []) if isinstance(veto_doc, dict) else []:
     elif fld not in blocks[blk].get("fields", []):
         err(f"[引用] veto-rules.yaml 规则 {vid} 引用了契约块 {blk} 中不存在的字段 {fld} ({fpath})")
 
+for fname, fmeta in fields_def.items():
+    if not isinstance(fmeta, dict):
+        continue
+    ph = fmeta.get("provider_hints")
+    if not isinstance(ph, list) or not ph:
+        err(f"[引用] 语义字段 {fname} 缺少非空 provider_hints")
+        continue
+    for h in ph:
+        if h not in vocab_def:
+            err(f"[引用] 语义字段 {fname} 的 provider_hints 包含未登记词 {h}")
+
 for p in sorted(glob.glob("data/providers/*.yaml")):
     d = parsed.get(rel(p)) or {}
     for f in d.get("coverage", []):
         if f not in fields_def:
             err(f"[引用] provider {rel(p)} 覆盖未定义字段 {f}")
+    ch = d.get("capability_hints")
+    if not isinstance(ch, list) or not ch:
+        err(f"[引用] provider {rel(p)} 缺少非空 capability_hints")
+    else:
+        for h in ch:
+            if h not in vocab_def:
+                err(f"[引用] provider {rel(p)} 的 capability_hints 包含未登记词 {h}")
+            elif h in local_only_hints:
+                err(f"[引用] provider {rel(p)} 的 capability_hints 不应声明仅本地提示词 {h}")
     if "runtime-discovered" not in str(d.get("tool_names", "")):
         warn(f"[引用] provider {rel(p)} 的 tool_names 未声明运行时探测")
 
@@ -164,17 +197,59 @@ for p in sorted(glob.glob("workflows/**/*.yaml", recursive=True)):
     if not rel(p).endswith(wid + ".yaml"):
         err(f"[引用] 工作流 id 与路径不一致: {wid} vs {rel(p)}")
 
-# ---------- 3 模板占位符（结构化解析：契约块 / envelope.inputs / 循环 item_fields） ----------
+# ---------- 3 模板占位符与合规（结构化解析：契约块 / envelope.inputs / 循环 item_fields / 合规守卫） ----------
 template_info: dict[str, dict] = {}
 TOKEN_RE = re.compile(r"(\{%.*?%\}|\{\{.*?\}\})", re.S)
 IDENT_PATH_RE = re.compile(r"^[A-Za-z_][A-Za-z_0-9]*(?:\.[A-Za-z_][A-Za-z_0-9]*)*$")
 DOTTED_IN_EXPR_RE = re.compile(r"[A-Za-z_][A-Za-z_0-9]*(?:\.[A-Za-z_][A-Za-z_0-9]*)+")
+
+
+def check_template_guards(path_rel: str, txt: str) -> None:
+    """检查评级/适配度模板是否无条件渲染 confidence_cap 且受一票否决与 confidence_cap 抑制守卫保护。"""
+    has_rating_or_adapt = bool(re.search(r"\bsynthesis\.(?:star_rating|adaptability)\b", txt))
+    if not has_rating_or_adapt:
+        return
+
+    guard_stack: list[tuple[str, bool]] = []  # (condition, in_else_branch)
+    has_unconditional_cap = False
+    for tok in TOKEN_RE.findall(txt):
+        if tok.startswith("{%"):
+            inner = tok[2:-2].strip()
+            if inner.startswith("if "):
+                guard_stack.append((inner[3:].strip(), False))
+            elif inner.startswith("elif "):
+                if guard_stack:
+                    guard_stack[-1] = (inner[5:].strip(), False)
+            elif inner == "else":
+                if guard_stack:
+                    guard_stack[-1] = (guard_stack[-1][0], True)
+            elif inner == "endif":
+                if guard_stack:
+                    guard_stack.pop()
+        elif not guard_stack and re.search(r"\{\{\s*counter_evidence\.confidence_cap\b", tok):
+            has_unconditional_cap = True
+        if re.search(r"\bsynthesis\.(?:star_rating|adaptability)\b", tok):
+            active_conds = [cond for cond, in_else in guard_stack if not in_else]
+            has_veto_guard = any("synthesis.veto_checks.triggered" in c for c in active_conds)
+            has_cap_guard = any(
+                "counter_evidence.confidence_cap" in c and "weak" in c and "invalid" in c
+                for c in active_conds
+            )
+            if not has_veto_guard:
+                err(f"[模板] {path_rel}: {tok.strip()} 缺少 synthesis.veto_checks.triggered 抑制守卫")
+            if not has_cap_guard:
+                err(f"[模板] {path_rel}: {tok.strip()} 缺少 counter_evidence.confidence_cap (weak/invalid) 抑制守卫")
+
+    if not has_unconditional_cap:
+        err(f"[模板] {path_rel}: 含评级/适配度段落但未无条件渲染 counter_evidence.confidence_cap")
+
 
 for p in sorted(glob.glob("templates/*.md")):
     if p.endswith("_render.md"):
         continue
     tpl_name = Path(p).stem
     txt = Path(p).read_text(encoding="utf-8")
+    has_provenance = False
     required_blocks: set[str] = set()
     conditional_blocks: set[str] = set()
     required_inputs: set[str] = set()
@@ -359,6 +434,7 @@ for p in sorted(glob.glob("templates/*.md")):
                 continue
             target = expr
             if expr.startswith("provenance(") and expr.endswith(")"):
+                has_provenance = True
                 target = expr[len("provenance("):-1].strip()
             if IDENT_PATH_RE.match(target):
                 validate_path(target, expr)
@@ -367,6 +443,18 @@ for p in sorted(glob.glob("templates/*.md")):
         err(f"[模板] {rel(p)}: 存在未闭合的 if 标签")
     if for_stack:
         err(f"[模板] {rel(p)}: 存在未闭合的 for 标签")
+
+    static_txt = TOKEN_RE.sub("", txt)
+    tpl_hits = [w for w in words if w in static_txt]
+    if tpl_hits:
+        err(f"[模板] {rel(p)}: 静态文本命中禁止词 {tpl_hits}")
+    needs_provenance = any(
+        blocks[b].get("provenance_required") or (b == "synthesis" and f == "evidence_refs")
+        for b, f in referenced_block_fields
+    )
+    if needs_provenance and not has_provenance:
+        err(f"[模板] {rel(p)}: 含需溯源指标/证据字段但缺少 provenance() 调用")
+    check_template_guards(rel(p), txt)
 
     template_info[tpl_name] = {
         "required_blocks": required_blocks,
@@ -380,18 +468,25 @@ for p in sorted(glob.glob("templates/*.md")):
 def collect_uses(node) -> list[str]:
     out: list[str] = []
     if isinstance(node, dict):
-        if "use" in node:
+        if "use" in node and isinstance(node["use"], str):
             out.append(node["use"])
-        if "parallel" in node:
-            out.extend(node["parallel"])
+        if "parallel" in node and isinstance(node["parallel"], list):
+            for item in node["parallel"]:
+                if isinstance(item, str):
+                    out.append(item)
+                else:
+                    out.extend(collect_uses(item))
         for key in ("loop", "conditional"):
-            if key in node and isinstance(node[key], dict) and "use" in node[key]:
-                out.append(node[key]["use"])
+            if key in node and isinstance(node[key], (dict, list)):
+                out.extend(collect_uses(node[key]))
         if "branch" in node and isinstance(node["branch"], dict):
             for case in node["branch"].get("cases", []):
                 out.extend(collect_uses(case))
-            if node["branch"].get("default") not in (None, "noop"):
-                out.append(node["branch"]["default"])
+            default = node["branch"].get("default")
+            if isinstance(default, str) and default != "noop":
+                out.append(default)
+            elif isinstance(default, (dict, list)):
+                out.extend(collect_uses(default))
         handled = {"use", "parallel", "loop", "conditional", "branch"}
         for k, v in node.items():
             if k in handled:
@@ -406,7 +501,7 @@ def collect_uses(node) -> list[str]:
 
 def includes(node):
     if isinstance(node, dict):
-        if "include" in node:
+        if "include" in node and isinstance(node["include"], dict) and "workflow" in node["include"]:
             yield node["include"]["workflow"]
         for v in node.values():
             yield from includes(v)
@@ -572,31 +667,33 @@ user_input = {
     f for f, meta in fields_def.items()
     if isinstance(meta, dict) and meta.get("source_type") == "user-input"
 }
-for f in sorted(needed - covered - assumption_driven - user_input):
-    err(f"[覆盖] 语义字段 {f} 无任何 provider 声明覆盖，且未标 assumption-driven / user-input")
+local_only_fields = {
+    f for f, meta in fields_def.items()
+    if isinstance(meta, dict)
+    and isinstance(meta.get("provider_hints"), list)
+    and meta.get("provider_hints")
+    and all(h in local_only_hints for h in meta["provider_hints"])
+}
+for f in sorted(needed - covered - assumption_driven - user_input - local_only_fields):
+    err(f"[覆盖] 语义字段 {f} 无任何 provider 声明覆盖，且未标 assumption-driven / user-input / local_only")
 for f in sorted(assumption_driven):
     if "assumptions" not in Path("capabilities/cost_model.md").read_text(encoding="utf-8"):
         err(f"[覆盖] 假设驱动字段 {f} 缺少能力侧的 assumptions 处理说明")
 
 # ---------- 6 文档 ----------
-for doc in [
-    "README.md", "README.en.md", "SKILL.md", "AGENTS.md",
-    "MIGRATION.md", "SETUP.md", "core/SKILL.md",
-    "workflows/_schema.md", "judgment/README.md",
-]:
+for doc in sorted(glob.glob("**/*.md", recursive=True)):
     txt = Path(doc).read_text(encoding="utf-8")
-    for link in re.findall(r"\[[^\]]*\]\(([^)#]+\.(?:md|json|yaml|txt))\)", txt):
+    for link in re.findall(r"\[[^\]]*\]\(([^)#]+\.(?:md|json|yaml|yml|txt|py))\)", txt):
         if link.startswith(("http://", "https://")):
             continue
         target = Path(os.path.normpath(os.path.join(os.path.dirname(doc), link)))
         if not target.exists() and not Path(link).exists():
-            err(f"[文档] {doc} 断链 -> {link}")
+            err(f"[文档] {rel(doc)} 断链 -> {link}")
 for doc in ["policies/compliance.md", "README.md", "AGENTS.md", "core/SKILL.md", "SKILL.md"]:
     if DISCLAIMER not in Path(doc).read_text(encoding="utf-8"):
         err(f"[文档] {doc} 的固定免责声明未逐字一致")
 if DISCLAIMER_EN not in Path("README.en.md").read_text(encoding="utf-8"):
     err("[文档] README.en.md 的英文固定免责声明未逐字一致")
-
 core_ver_match = re.search(r'^version:\s*"([0-9.]+)"', Path("core/SKILL.md").read_text(encoding="utf-8"), re.M)
 expected_ver = core_ver_match.group(1) if core_ver_match else None
 if expected_ver:
@@ -892,7 +989,9 @@ if expected_ver:
         if str(d.get("version", "")) != expected_ver:
             err(f"[一致性] 工作流 {wid} 版本 {d.get('version')} 与 core/SKILL.md {expected_ver} 不一致")
 
+all_provider_cap_hints: set[str] = set()
 provider_ids: set[str] = set()
+provider_priorities: dict[int, list[str]] = {}
 for p in provider_files:
     d = parsed.get(rel(p)) or {}
     if not isinstance(d, dict):
@@ -902,8 +1001,17 @@ for p in provider_files:
         err(f"[一致性] provider {rel(p)} 缺少 id")
     else:
         provider_ids.add(str(pid))
-    cov_set = set(d.get("coverage", []) or [])
+    prio = d.get("priority")
+    if isinstance(prio, bool) or not isinstance(prio, int):
+        err(f"[一致性] provider {rel(p)} 的 priority 必须为整数，当前为 {prio!r}")
+    else:
+        provider_priorities.setdefault(prio, []).append(f"{pid or Path(p).stem} ({rel(p)})")
+    cov_list = d.get("coverage", []) or []
+    cov_set = set(cov_list)
     gaps_set = set(d.get("known_gaps", []) or [])
+    ch_list = d.get("capability_hints", []) or []
+    ch_set = set(ch_list)
+    all_provider_cap_hints |= ch_set
     overlap = cov_set & gaps_set
     if overlap:
         err(f"[一致性] provider {rel(p)} 的 coverage 与 known_gaps 冲突: {sorted(overlap)}")
@@ -913,6 +1021,22 @@ for p in provider_files:
     for f in d.get("known_gaps", []) or []:
         if f not in fields_def:
             err(f"[一致性] provider {rel(p)} 的 known_gaps 含未定义字段 {f}")
+    for f in cov_list:
+        if f not in fields_def or not isinstance(fields_def[f], dict):
+            continue
+        fh_set = set(fields_def[f].get("provider_hints") or [])
+        if fh_set and not (ch_set & fh_set):
+            err(f"[一致性] provider {rel(p)} 覆盖字段 {f} 与 capability_hints 交集为空（字段需要 {sorted(fh_set)}）")
+    for h in ch_list:
+        if h not in vocab_def:
+            continue
+        matched = [
+            f for f in cov_list
+            if f in fields_def and isinstance(fields_def[f], dict)
+            and h in (fields_def[f].get("provider_hints") or [])
+        ]
+        if not matched:
+            err(f"[一致性] provider {rel(p)} 的 capability_hints 含悬空提示 {h}（未命中任何已覆盖字段）")
     raw_partial = d.get("partial_coverage_notes")
     if raw_partial is not None:
         if not isinstance(raw_partial, dict):
@@ -941,6 +1065,19 @@ for p in provider_files:
         if na_set & gaps_set:
             err(f"[一致性] provider {rel(p)} 的 not_applicable 与 known_gaps 冲突: {sorted(na_set & gaps_set)}")
 
+all_field_hints = {
+    h for meta in fields_def.values()
+    if isinstance(meta, dict)
+    for h in (meta.get("provider_hints") or [])
+}
+for h in sorted(all_field_hints - all_provider_cap_hints - local_only_hints):
+    err(f"[一致性] 语义字段提示词 {h} 未被任何 provider 声明且未标 local_only")
+for h in sorted(set(vocab_def) - all_field_hints):
+    warn(f"[一致性] capability_vocabulary 中的提示词 {h} 未被任何语义字段引用")
+for prio, items in sorted(provider_priorities.items()):
+    if len(items) > 1:
+        err(f"[一致性] provider priority 冲突 ({prio}): {', '.join(items)}")
+
 mcp_cfg = parsed.get("mcp.json")
 if not isinstance(mcp_cfg, dict):
     err("[一致性] 缺少或无法解析 mcp.json")
@@ -963,13 +1100,15 @@ rule_anchors = {
     "capabilities/periodic_report_reader.md": ["document_title_match", "rejected_cross_document"],
     "capabilities/devils_advocate.md": ["⑥ 来源身份反证"],
     "capabilities/performance_metrics.md": ["基准版本核对"],
+    "capabilities/synthesis.md": ["judgment/veto-rules.yaml"],
+    "workflows/core/a_single_fund.yaml": ["judgment/veto-rules.yaml"],
     "contracts/famas.contract.json": ["六类反证模式"],
     "core/capability-registry.yaml": ["六类模式"],
     "judgment/devils-advocate.md": ["六类模式检查清单", "⑥ 来源身份", "六类均无实质发现"],
     "judgment/framework.md": ["六类反证均无实质发现"],
     "judgment/README.md": ["六类反证检查清单"],
     "workflows/judgment/thesis_challenge.yaml": ["check_all_modes: true", "六类反证", "来源身份"],
-    "data/gateway.md": ["implausible_value", "指标级权限差异", "文档身份误召回"],
+    "data/gateway.md": ["implausible_value", "指标级权限差异", "文档身份误召回", "已实测源优先"],
     "data/semantic-fields.yaml": ["versioning", "retrieval_granularity"],
     "policies/source-trust.md": ["文档身份校验", "指标级无权限"],
     "templates/periodic_report_memo.md": ["not_retrievable_sections"],
@@ -1007,42 +1146,180 @@ for p in active_mode_files:
         if pat.search(txt):
             err(f"[一致性] {rel(p)} 仍包含过期五类反证表述: {label}")
 
+# 8.1 否决项数量与 ID 唯一性（路径校验已由第 2 组覆盖）
+veto_doc_check = parsed.get("judgment/veto-rules.yaml") or {}
+vetoes_check = veto_doc_check.get("vetoes", []) if isinstance(veto_doc_check, dict) else []
+if not isinstance(vetoes_check, list) or len(vetoes_check) < 9:
+    err(f"[一致性] judgment/veto-rules.yaml 否决项数量不足（期望 >=9，实际 {len(vetoes_check) if isinstance(vetoes_check, list) else 0}）")
+else:
+    seen_veto_ids: set[str] = set()
+    for v in vetoes_check:
+        if not isinstance(v, dict):
+            err("[一致性] judgment/veto-rules.yaml 存在非字典否决项")
+            continue
+        vid = v.get("id", "<missing>")
+        if vid in seen_veto_ids:
+            err(f"[一致性] judgment/veto-rules.yaml 存在重复否决项 id: {vid}")
+        seen_veto_ids.add(vid)
+
+# 8.2 decision-log.schema.json draft-07 合规、必填字段与 records.items 契约对齐
+DRAFT07_KEYWORDS = {
+    "$schema", "$id", "$ref", "$comment", "title", "description", "default",
+    "readOnly", "writeOnly", "examples", "type", "enum", "const",
+    "multipleOf", "maximum", "exclusiveMaximum", "minimum", "exclusiveMinimum",
+    "maxLength", "minLength", "pattern", "items", "additionalItems",
+    "maxItems", "minItems", "uniqueItems", "contains", "maxProperties",
+    "minProperties", "required", "properties", "patternProperties",
+    "additionalProperties", "dependencies", "propertyNames", "if", "then",
+    "else", "allOf", "anyOf", "oneOf", "not", "format", "contentMediaType",
+    "contentEncoding", "definitions",
+}
+
+dl_schema_obj = parsed.get("judgment/decision-log.schema.json")
+dl_block = blocks.get("decision_log") if isinstance(blocks, dict) else None
+if not isinstance(dl_schema_obj, dict):
+    err("[一致性] judgment/decision-log.schema.json 解析失败或非对象")
+else:
+    if dl_schema_obj.get("$schema") != "http://json-schema.org/draft-07/schema#":
+        err(f"[一致性] decision-log.schema.json 的 $schema 不是 draft-07: {dl_schema_obj.get('$schema')}")
+
+    schema_defs = dl_schema_obj.get("definitions") if isinstance(dl_schema_obj.get("definitions"), dict) else {}
+
+    def check_draft07(node: object, path: str) -> None:
+        if not isinstance(node, dict):
+            return
+        for k, v in node.items():
+            if k not in DRAFT07_KEYWORDS:
+                err(f"[一致性] decision-log.schema.json 含非 JSON Schema draft-07 关键字 {path}.{k}")
+                continue
+            if k == "$ref":
+                if not isinstance(v, str) or not v.startswith("#/definitions/"):
+                    err(f"[一致性] decision-log.schema.json 的 $ref 格式非法: {v}")
+                else:
+                    ref_name = v[len("#/definitions/"):]
+                    if ref_name not in schema_defs:
+                        err(f"[一致性] decision-log.schema.json 的 $ref 目标不存在: {v}")
+            elif k in ("properties", "definitions", "patternProperties") and isinstance(v, dict):
+                for subk, subv in v.items():
+                    check_draft07(subv, f"{path}.{k}.{subk}")
+            elif k == "dependencies" and isinstance(v, dict):
+                for subk, subv in v.items():
+                    if isinstance(subv, dict):
+                        check_draft07(subv, f"{path}.{k}.{subk}")
+            elif k in ("items", "additionalItems", "additionalProperties", "contains",
+                       "propertyNames", "if", "then", "else", "not"):
+                if isinstance(v, dict):
+                    check_draft07(v, f"{path}.{k}")
+                elif isinstance(v, list):
+                    for idx, item in enumerate(v):
+                        check_draft07(item, f"{path}.{k}[{idx}]")
+            elif k in ("allOf", "anyOf", "oneOf") and isinstance(v, list):
+                for idx, item in enumerate(v):
+                    check_draft07(item, f"{path}.{k}[{idx}]")
+
+    check_draft07(dl_schema_obj, "$")
+
+    dl_props = dl_schema_obj.get("properties") if isinstance(dl_schema_obj.get("properties"), dict) else {}
+    dl_req = set(dl_schema_obj.get("required") or [])
+    must_require = {
+        "log_id", "workflow_id", "as_of", "hypothesis",
+        "evidence_refs", "counter_evidence_ref", "confidence_cap",
+        "conclusion", "invalidation_conditions", "review_due",
+    }
+    missing_req = sorted(must_require - dl_req)
+    if missing_req:
+        err(f"[一致性] decision-log.schema.json 的 required 缺少必填字段: {missing_req}")
+    undef_req = sorted(dl_req - set(dl_props))
+    if undef_req:
+        err(f"[一致性] decision-log.schema.json 的 required 含未定义字段: {undef_req}")
+
+    if isinstance(dl_block, dict):
+        rec_schema = (dl_props.get("records") or {}).get("items") if isinstance(dl_props.get("records"), dict) else None
+        if isinstance(rec_schema, dict) and "$ref" in rec_schema:
+            ref_target = rec_schema["$ref"]
+            if isinstance(ref_target, str) and ref_target.startswith("#/definitions/"):
+                rec_schema = schema_defs.get(ref_target[len("#/definitions/"):])
+        schema_rec_fields = set((rec_schema.get("properties") or {}).keys()) if isinstance(rec_schema, dict) else set()
+        contract_rec_fields = set((dl_block.get("item_fields") or {}).get("records", []))
+        if not schema_rec_fields:
+            err("[一致性] decision-log.schema.json 未定义 records.items 字段结构")
+        elif contract_rec_fields != schema_rec_fields:
+            only_c = sorted(contract_rec_fields - schema_rec_fields)
+            only_s = sorted(schema_rec_fields - contract_rec_fields)
+            err(f"[一致性] decision_log.records 明细字段在契约与 schema 间不一致: 仅契约 {only_c} / 仅 schema {only_s}")
+
+# 8.3 反漂移扫描：禁止废弃嵌套路径 cost_model.scale_assessment 与能力文档/工作流硬编码否决阈值
+forbidden_scale_ref = "cost_model." + "scale_assessment"
+hardcoded_veto_re = re.compile(r"(?:[<>≤≥]\s*(?:2|100)\s*亿|(?:默认\s*)?1(?:\.0)?\s*σ)")
+
+for ext in ("**/*.md", "**/*.yaml", "**/*.json"):
+    for p in sorted(glob.glob(ext, recursive=True)):
+        rp = rel(p)
+        if rp.startswith("runs/") or rp.startswith(".git/"):
+            continue
+        if forbidden_scale_ref in Path(p).read_text(encoding="utf-8"):
+            err(f"[一致性] {rp} 仍引用了不存在的嵌套路径 {forbidden_scale_ref}")
+
+for p in sorted(glob.glob("capabilities/*.md")):
+    rp = rel(p)
+    m_thr = hardcoded_veto_re.search(Path(p).read_text(encoding="utf-8"))
+    if m_thr:
+        err(f"[一致性] {rp} 硬编码了否决项数值阈值 ({m_thr.group(0)})，应统一指向 judgment/veto-rules.yaml")
+
+a_single = workflows.get("core/a_single_fund") or {}
+a_defaults = a_single.get("defaults") or {}
+for bad_k in ("style_drift_sigma", "capacity_threshold_yi", "liquidation_line_yi"):
+    if bad_k in a_defaults:
+        err(f"[一致性] workflows/core/a_single_fund.yaml 的 defaults 不应硬编码否决项阈值 {bad_k}，应指向 judgment/veto-rules.yaml")
+
 gate = Path("tools/check_report.py")
 if not gate.exists():
     err("[一致性] 缺少输出闸 tools/check_report.py")
 else:
-    try:
-        ast.parse(gate.read_text(encoding="utf-8"))
-    except SyntaxError as e:
-        err(f"[一致性] 输出闸语法错误: {e}")
-    else:
-        try:
-            spec = importlib.util.spec_from_file_location("famas_check_report", gate)
-            if spec is None or spec.loader is None:
-                err("[一致性] 无法加载输出闸 tools/check_report.py")
-            else:
-                gate_mod = importlib.util.module_from_spec(spec)
-                spec.loader.exec_module(gate_mod)
-                if not callable(getattr(gate_mod, "self_test", None)) or not callable(getattr(gate_mod, "forbidden_words", None)):
-                    err("[一致性] 输出闸缺少 self_test() 或 forbidden_words()")
-                else:
-                    for problem in gate_mod.self_test(gate_mod.forbidden_words()):
-                        err(f"[一致性] 输出闸自检失败: {problem}")
-        except Exception as e:  # noqa: BLE001
-            err(f"[一致性] 输出闸自检异常: {type(e).__name__}: {e}")
+    proc = subprocess.run(
+        [sys.executable, str(gate), "--strict"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        detail = (proc.stdout + "\n" + proc.stderr).strip().splitlines()
+        summary = " | ".join(detail[-5:]) if detail else f"exit {proc.returncode}"
+        err(f"[一致性] 输出闸 tools/check_report.py --strict 执行失败 (exit {proc.returncode}): {summary}")
+
+probe_tpl = Path("templates/field_probe.md")
+if not probe_tpl.exists():
+    err("[一致性] 缺少标准探针模板 templates/field_probe.md")
+else:
+    ttxt = probe_tpl.read_text(encoding="utf-8")
+    tpl_fields = re.findall(r"^\|\s*`([a-z_]+)`\s*\|", ttxt, re.M)
+    tpl_counts = Counter(tpl_fields)
+    tpl_dups = sorted(f for f, c in tpl_counts.items() if c > 1)
+    if tpl_dups:
+        err(f"[一致性] templates/field_probe.md 存在重复语义字段: {tpl_dups}")
+    tpl_missing = sorted(set(fields_def) - set(tpl_fields))
+    if tpl_missing:
+        err(f"[一致性] templates/field_probe.md 遗漏语义字段: {tpl_missing}")
+    tpl_unknown = sorted(set(tpl_fields) - set(fields_def))
+    if tpl_unknown:
+        err(f"[一致性] templates/field_probe.md 含未定义语义字段: {tpl_unknown}")
+    for anchor in ("trust_by_source_type", "source_conflicts", "**统计**：OK"):
+        if anchor not in ttxt:
+            err(f"[一致性] templates/field_probe.md 缺少必备区块/锚点: {anchor}")
 
 probe_providers: dict[str, list[tuple[str, dict]]] = {}
-for p in sorted(glob.glob("data/providers/*.yaml")):
+for p in provider_files:
     d = parsed.get(rel(p)) or {}
     if not isinstance(d, dict):
         continue
-    m_probe = re.search(r"(runs/[^\s）)\"']+/field_probe\.md)", str(d.get("facts_source", "")))
+    m_probe = re.search(r"(runs/[^\s）)\"']+/field_probe[^/\s）)\"']*\.md)", str(d.get("facts_source", "")))
     if m_probe:
         probe_providers.setdefault(m_probe.group(1), []).append((rel(p), d))
 
 probe_files = sorted(
     set(probe_providers.keys())
-    | ({"runs/2026-11-07/field_probe.md"} if Path("runs/2026-11-07/field_probe.md").exists() else set())
+    | {rel(p) for p in glob.glob("runs/*/field_probe*.md")}
 )
 for probe_rel in probe_files:
     probe = Path(probe_rel)
@@ -1054,6 +1331,13 @@ for probe_rel in probe_files:
         r"^\|\s*`([a-z_]+)`\s*\|\s*\*{0,2}(OK|PARTIAL|MISS|N/A)\*{0,2}\s*\|",
         ptxt, re.M,
     )
+    row_fields = [f for f, _ in rows]
+    dup_fields = sorted(f for f, c in Counter(row_fields).items() if c > 1)
+    if dup_fields:
+        err(f"[一致性] {probe_rel} 覆盖表存在重复字段: {dup_fields}")
+    unknown_fields = sorted(set(row_fields) - set(fields_def))
+    if unknown_fields:
+        err(f"[一致性] {probe_rel} 覆盖表含未定义字段: {unknown_fields}")
     counts = Counter(s for _, s in rows)
     actual = (counts["OK"], counts["PARTIAL"], counts["MISS"], counts["N/A"])
     m = re.search(r"\*\*统计\*\*：OK (\d+) · PARTIAL (\d+) · MISS (\d+) · N/A (\d+)", ptxt)
@@ -1125,6 +1409,15 @@ if not router_path.exists():
     err("[一致性] 缺少路由表文件 core/router.md")
 else:
     router_txt = router_path.read_text(encoding="utf-8")
+    wf_categories = {"core", "lifecycle", "events", "research", "data-quality", "judgment"}
+    prose_wids = {
+        m for m in re.findall(r"`([a-z0-9_-]+/[a-z0-9_-]+)`", router_txt)
+        if not m.endswith((".md", ".yaml", ".yml", ".json", ".txt", ".py"))
+        and m.split("/")[0] in wf_categories
+    }
+    for wid in sorted(prose_wids - set(workflows)):
+        err(f"[一致性] core/router.md 正文引用了不存在的工作流: {wid}")
+
     in_map_section = False
     router_rows: dict[str, str] = {}
     for line in router_txt.splitlines():
@@ -1183,6 +1476,88 @@ else:
                 err(f"[一致性] core/router.md 中工作流 {wid} 遗漏必填参数 {param}")
             for param in sorted((router_unconditional & yaml_all) - yaml_required):
                 err(f"[一致性] core/router.md 中工作流 {wid} 将可选参数 {param} 标为必填")
+
+# 跨层校验：judgment/lenses.yaml typical_workflows -> workflows
+lenses_wf_doc = parsed.get("judgment/lenses.yaml") or {}
+if isinstance(lenses_wf_doc, dict):
+    for lid, ldata in (lenses_wf_doc.get("lenses") or {}).items():
+        if not isinstance(ldata, dict):
+            continue
+        for wid in ldata.get("typical_workflows", []):
+            if wid not in workflows:
+                err(f"[一致性] judgment/lenses.yaml 中 lens '{lid}' 引用了不存在的工作流: {wid}")
+
+# 跨层校验：triggers/rules.yaml -> data/semantic-fields.yaml
+triggers_doc = parsed.get("triggers/rules.yaml") or {}
+if isinstance(triggers_doc, dict):
+    for r in triggers_doc.get("rules", []):
+        if not isinstance(r, dict):
+            continue
+        rid = r.get("id", "<unknown>")
+        for f in r.get("fields", []):
+            if f not in fields_def:
+                err(f"[一致性] triggers/rules.yaml 规则 {rid} 引用了未定义语义字段: {f}")
+
+# 跨层校验：mcp.json 占位符安全检查（禁止字面 URL / 真实凭据）
+PLACEHOLDER_RE = re.compile(r"<[^<>]+>|\$\{[A-Za-z0-9_]+\}")
+SECRET_KEY_RE = re.compile(r"(token|key|secret|password|authorization|cookie|credential|auth)", re.I)
+
+
+def _has_placeholder(val: str) -> bool:
+    return bool(PLACEHOLDER_RE.search(val))
+
+
+def _is_safe_local_repo_script(val: str) -> bool:
+    if not val or val.startswith("/") or ".." in Path(val).parts:
+        return False
+    target = (ROOT / val).resolve()
+    try:
+        target.relative_to(ROOT.resolve())
+    except ValueError:
+        return False
+    return target.is_file()
+
+
+def _check_mcp_placeholders(node, prefix: str, is_stdio_local: bool = False) -> None:
+    if isinstance(node, dict):
+        local_mode = is_stdio_local or (node.get("_type") == "stdio-local")
+        for k, v in node.items():
+            if k.startswith("_"):
+                continue
+            path = f"{prefix}.{k}"
+            if k in ("headers", "env") and isinstance(v, dict):
+                for hk, hv in v.items():
+                    if isinstance(hv, str) and not _has_placeholder(hv):
+                        err(f"[一致性] mcp.json 中 {path}.{hk} 必须为占位符，不得包含真实凭据或字面值")
+                continue
+            if k in ("url", "command", "scopes") and isinstance(v, str):
+                if k == "command" and local_mode and v in ("python", "python3"):
+                    continue
+                if not _has_placeholder(v):
+                    err(f"[一致性] mcp.json 中 {path} 必须为占位符 (<...> 或 ${{...}})")
+                continue
+            if k == "args" and isinstance(v, list):
+                for idx, item in enumerate(v):
+                    if isinstance(item, str) and not _has_placeholder(item):
+                        if local_mode and _is_safe_local_repo_script(item):
+                            continue
+                        err(f"[一致性] mcp.json 中 {path}[{idx}] 必须为占位符 (<...> 或 ${{...}})")
+                continue
+            if isinstance(v, str) and SECRET_KEY_RE.search(k):
+                if not _has_placeholder(v):
+                    err(f"[一致性] mcp.json 中疑似凭据字段 {path} 必须为占位符")
+                continue
+            if isinstance(v, (dict, list)):
+                _check_mcp_placeholders(v, path, is_stdio_local=local_mode)
+    elif isinstance(node, list):
+        for idx, item in enumerate(node):
+            if isinstance(item, (dict, list)):
+                _check_mcp_placeholders(item, f"{prefix}[{idx}]", is_stdio_local=is_stdio_local)
+
+
+if isinstance(mcp_cfg, dict) and isinstance(mcp_cfg.get("mcpServers"), dict):
+    for pid, cfg in mcp_cfg["mcpServers"].items():
+        _check_mcp_placeholders(cfg, f"mcpServers.{pid}")
 
 veto_doc = parsed.get("judgment/veto-rules.yaml") or {}
 vetoes = veto_doc.get("vetoes", []) if isinstance(veto_doc, dict) else []
@@ -1589,6 +1964,292 @@ else:
                     err(f"[同步] 离线演练夹具 {frel} 的 {ppath} 缺少 {pk}")
             if pdict.get("confidence") not in {"L1", "L2", "L3"}:
                 err(f"[同步] 离线演练夹具 {frel} 的 {ppath}.confidence 非法: {pdict.get('confidence')}")
+
+# ---------- 11 路由与绑定 ----------
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import sync_router  # noqa: E402
+
+# 11.1 core/router.md 与 workflows/**/*.yaml 同步校验
+router_path = Path("core/router.md")
+if not router_path.exists():
+    err("[路由] 缺少 core/router.md")
+else:
+    router_txt = router_path.read_text(encoding="utf-8")
+    try:
+        expected_router = sync_router.sync_router_content(
+            router_txt, sync_router.load_workflows(ROOT)
+        )
+        if router_txt != expected_router:
+            err("[路由] core/router.md 第二节路由表与 workflows/**/*.yaml 不同步（请运行 python tools/sync_router.py）")
+    except ValueError as e:
+        err(f"[路由] {e}")
+
+for wid, d in workflows.items():
+    wf_inputs = d.get("inputs") or {}
+    any_of = d.get("required_any_of")
+    if any_of is not None:
+        if not isinstance(any_of, list) or not any_of:
+            err(f"[路由] {wid} 的 required_any_of 必须为非空二维数组")
+        else:
+            for grp in any_of:
+                if not isinstance(grp, list) or not grp:
+                    err(f"[路由] {wid} 的 required_any_of 含非法分组: {grp}")
+                    continue
+                for param in grp:
+                    if param not in wf_inputs:
+                        err(f"[路由] {wid} 的 required_any_of 引用了未声明参数: {param}")
+
+# 11.2 已登记 $runtime.* 键（从 core/orchestrator.md 解析）
+orch_txt = Path("core/orchestrator.md").read_text(encoding="utf-8")
+documented_runtime_keys = set(
+    re.findall(r"^\|\s*`\$runtime\.([A-Za-z_][A-Za-z0-9_]*)`\s*\|", orch_txt, re.M)
+)
+if not documented_runtime_keys:
+    err("[绑定] core/orchestrator.md 未登记任何 $runtime.* 上下文键")
+
+cap_map = {c["id"]: c for c in caps}
+CAP_DEFAULTS: dict[str, set[str]] = {
+    "performance_metrics": {"lookback"},
+    "cost_model": {"horizon"},
+    "synthesis": {"lens"},
+}
+VAR_REF_RE = re.compile(r"\$([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)")
+
+
+def extract_var_refs(obj) -> list[str]:
+    refs: list[str] = []
+    if isinstance(obj, str):
+        refs.extend(VAR_REF_RE.findall(obj))
+    elif isinstance(obj, dict):
+        for v in obj.values():
+            refs.extend(extract_var_refs(v))
+    elif isinstance(obj, list):
+        for v in obj:
+            refs.extend(extract_var_refs(v))
+    return refs
+
+
+def collect_step_outputs_from_workflow(wid: str, seen: tuple[str, ...] = ()) -> dict[str, str]:
+    """Return mapping of step_ref (capability_id or loop.as) -> capability_id for an included workflow."""
+    if wid in seen or wid not in workflows:
+        return {}
+    out: dict[str, str] = {}
+    for st in workflows[wid].get("steps", []):
+        if not isinstance(st, dict):
+            continue
+        if "include" in st and isinstance(st["include"], dict):
+            target = st["include"].get("workflow")
+            if target:
+                out.update(collect_step_outputs_from_workflow(target, seen + (wid,)))
+        if "use" in st and st["use"] not in {"synthesis", "devils_advocate"}:
+            out[st["use"]] = st["use"]
+        if "parallel" in st and isinstance(st["parallel"], list):
+            for cid in st["parallel"]:
+                out[cid] = cid
+        if "loop" in st and isinstance(st["loop"], dict):
+            cid = st["loop"].get("use")
+            if cid:
+                out[cid] = cid
+                if st["loop"].get("as"):
+                    out[st["loop"]["as"]] = cid
+        if "conditional" in st and isinstance(st["conditional"], dict):
+            cid = st["conditional"].get("use")
+            if cid:
+                out[cid] = cid
+    return out
+
+
+def validate_var_ref(
+    wid: str,
+    ref: str,
+    wf_inputs: dict,
+    upstream_steps: dict[str, str],
+) -> None:
+    parts = ref.split(".")
+    root = parts[0]
+    if root == "inputs":
+        if len(parts) < 2:
+            err(f"[绑定] {wid} 含不完整的 $inputs 引用: ${ref}")
+            return
+        name = parts[1]
+        if name not in wf_inputs:
+            err(f"[绑定] {wid} 引用了未声明的输入参数: ${ref}")
+            return
+        if len(parts) > 2:
+            spec = wf_inputs.get(name)
+            itype = spec.get("type") if isinstance(spec, dict) else None
+            if itype != "object":
+                err(f"[绑定] {wid} 对非对象类型输入 ({itype}) 进行了非法点号解引用: ${ref}")
+            else:
+                props = spec.get("properties") if isinstance(spec, dict) else None
+                if not isinstance(props, dict) or parts[2] not in props:
+                    err(f"[绑定] {wid} 对未声明子属性的对象输入进行了点号解引用: ${ref}")
+    elif root == "steps":
+        if len(parts) == 1:
+            return
+        step_ref = parts[1]
+        if step_ref not in upstream_steps:
+            err(f"[绑定] {wid} 引用了不存在或尚未执行的上游步骤: ${ref}")
+            return
+        if len(parts) == 3:
+            cap_id = upstream_steps[step_ref]
+            cap = cap_map.get(cap_id, {})
+            valid_fields: set[str] = set()
+            for out_block in cap.get("outputs", []):
+                valid_fields |= set((blocks.get(out_block) or {}).get("fields", []))
+            if parts[2] not in valid_fields:
+                err(f"[绑定] {wid} 引用了契约块 {cap_id} 不存在的字段: ${ref}")
+        elif len(parts) > 3:
+            err(f"[绑定] {wid} 对步骤输出字段进行了非法深层点号解引用: ${ref}")
+    elif root == "runtime":
+        if len(parts) != 2 or parts[1] not in documented_runtime_keys:
+            err(f"[绑定] {wid} 使用了未登记的 $runtime 变量: ${ref}")
+    else:
+        err(f"[绑定] {wid} 使用了未知变量命名空间: ${ref}")
+
+
+def check_cap_inputs(
+    wid: str,
+    cap_id: str,
+    wf_inputs: dict,
+    step_with: dict | None = None,
+    implicit_keys: set[str] | None = None,
+) -> None:
+    cap = cap_map.get(cap_id)
+    if not cap:
+        return
+    provided = set(wf_inputs.keys()) | CAP_DEFAULTS.get(cap_id, set())
+    if isinstance(step_with, dict):
+        provided |= set(step_with.keys())
+    if implicit_keys:
+        provided |= implicit_keys
+    for req in cap.get("inputs", []):
+        if req not in provided:
+            err(f"[绑定] {wid} 调用能力 {cap_id} 缺少必填入参: {req}")
+
+
+def expand_unconditional_uses(wid: str, stack: tuple[str, ...] = ()) -> list[str]:
+    """Expand unconditional steps (excluding branch-guarded includes) to detect duplicate capabilities."""
+    if wid in stack or wid not in workflows:
+        return []
+    out: list[str] = []
+    for st in workflows[wid].get("steps", []):
+        if not isinstance(st, dict):
+            continue
+        if "include" in st and isinstance(st["include"], dict):
+            target = st["include"].get("workflow")
+            if target:
+                sub = expand_unconditional_uses(target, stack + (wid,))
+                out.extend(u for u in sub if u not in {"synthesis", "devils_advocate"})
+            continue
+        if "use" in st and st["use"] != "noop":
+            out.append(st["use"])
+        elif "parallel" in st and isinstance(st["parallel"], list):
+            out.extend(u for u in st["parallel"] if u != "noop")
+        elif "loop" in st and isinstance(st["loop"], dict) and st["loop"].get("use"):
+            out.append(st["loop"]["use"])
+        elif "conditional" in st and isinstance(st["conditional"], dict) and st["conditional"].get("use"):
+            out.append(st["conditional"]["use"])
+    if stack:
+        out = [u for u in out if u not in {"synthesis", "devils_advocate"}]
+    return out
+
+
+# 11.3-11.5 逐工作流校验入参满足、变量路径、include 展开去重与触发规则字段覆盖
+for wid, d in workflows.items():
+    wf_inputs = d.get("inputs") or {}
+    upstream_steps: dict[str, str] = {}
+
+    for st in d.get("steps", []):
+        if not isinstance(st, dict):
+            continue
+
+        # 校验本步骤中所有 $ 变量路径
+        for ref in extract_var_refs(st):
+            validate_var_ref(wid, ref, wf_inputs, upstream_steps)
+
+        if "include" in st and isinstance(st["include"], dict):
+            target = st["include"].get("workflow")
+            inc_with = st["include"].get("with") or {}
+            if target in workflows and isinstance(inc_with, dict):
+                target_inputs = workflows[target].get("inputs") or {}
+                for k in inc_with:
+                    if k not in target_inputs:
+                        err(f"[绑定] {wid} include {target} 传入了未声明参数: {k}")
+                upstream_steps.update(collect_step_outputs_from_workflow(target))
+
+        if "use" in st:
+            cid = st["use"]
+            check_cap_inputs(wid, cid, wf_inputs, st.get("with"))
+            upstream_steps[cid] = cid
+
+        if "parallel" in st and isinstance(st["parallel"], list):
+            for cid in st["parallel"]:
+                check_cap_inputs(wid, cid, wf_inputs)
+                upstream_steps[cid] = cid
+
+        if "loop" in st and isinstance(st["loop"], dict):
+            cid = st["loop"].get("use")
+            if cid:
+                check_cap_inputs(
+                    wid,
+                    cid,
+                    wf_inputs,
+                    st["loop"].get("with"),
+                    implicit_keys={"fund_code"},
+                )
+                upstream_steps[cid] = cid
+                if st["loop"].get("as"):
+                    upstream_steps[st["loop"]["as"]] = cid
+
+        if "conditional" in st and isinstance(st["conditional"], dict):
+            cid = st["conditional"].get("use")
+            if cid:
+                check_cap_inputs(wid, cid, wf_inputs, st["conditional"].get("with"))
+                upstream_steps[cid] = cid
+
+        if "branch" in st and isinstance(st["branch"], dict):
+            for case in st["branch"].get("cases", []):
+                if not isinstance(case, dict):
+                    continue
+                if "use" in case and case["use"] != "noop":
+                    check_cap_inputs(wid, case["use"], wf_inputs, case.get("with"))
+                if "include" in case and isinstance(case["include"], dict):
+                    target = case["include"].get("workflow")
+                    inc_with = case["include"].get("with") or {}
+                    if target in workflows and isinstance(inc_with, dict):
+                        target_inputs = workflows[target].get("inputs") or {}
+                        for k in inc_with:
+                            if k not in target_inputs:
+                                err(f"[绑定] {wid} branch include {target} 传入了未声明参数: {k}")
+            default_cap = st["branch"].get("default")
+            if default_cap not in (None, "noop"):
+                check_cap_inputs(wid, default_cap, wf_inputs)
+
+    # include 展开后去重检查
+    uncond_uses = expand_unconditional_uses(wid)
+    dup_caps = [c for c, cnt in Counter(uncond_uses).items() if cnt > 1]
+    for dup in sorted(dup_caps):
+        err(f"[绑定] {wid} 展开 include 后重复执行能力: {dup}")
+
+    # 监控工作流的 triggers/rules.yaml 字段覆盖检查
+    sched = d.get("scheduler")
+    if isinstance(sched, dict) and sched.get("rules_file"):
+        rules_data = parsed.get(rel(sched["rules_file"])) or {}
+        rule_fields = {
+            f
+            for rule in (rules_data.get("rules") or [])
+            if isinstance(rule, dict)
+            for f in (rule.get("fields") or [])
+        }
+        wf_covered_fields = {
+            f
+            for cid in uncond_uses
+            for f in (cap_map.get(cid) or {}).get("requires", [])
+        }
+        missing_rule_fields = sorted(rule_fields - wf_covered_fields)
+        if missing_rule_fields:
+            err(f"[绑定] {wid} 未通过已登记能力覆盖 {sched['rules_file']} 所需字段: {missing_rule_fields}")
 
 # ---------- 汇总 ----------
 non_dot_files = [p for p in glob.glob("**/*", recursive=True) if os.path.isfile(p)]
