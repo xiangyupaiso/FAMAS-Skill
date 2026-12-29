@@ -108,9 +108,19 @@ method       计算方法与参数假设
   -> 仍失败：字段进入 missing_fields，报告输出"数据源未覆盖"
 全部源不可用
   -> 只输出分析框架与待补字段清单，不输出任何数值结论
+  -> 并列给出零账号起步引导：
+     1) 离线演练：`python3 tools/demo_runner.py`（基于 fixtures/demo/ 虚构合成数据，带 SIMULATED 水印）
+     2) 免费本地 L3 源：`pip install -e ".[mcp]"` 后启动 `tools/akshare_mcp_server.py`（见 SETUP.md）
 ```
 
 限流/额度：遵循能力 `cache_ttl` 与字段 `freshness`，避免重复调用；不绕过厂商限流。
+
+### 离线模拟演练模式（Simulated Mode）隔离规则
+
+- **显式开启**：离线演练仅在用户显式执行 `python3 tools/demo_runner.py` 或在对话中明确请求离线演练模式时启用，数据源限定为 `fixtures/demo/` 下的 100% 虚构合成夹具。
+- **禁止静默回退**：正常生产路由中查询真实基金代码但无外部 MCP 连接时，**严禁静默回退到 `fixtures/demo/` 夹具**；必须严格按上方降级路径输出「数据源未覆盖」与分析框架。
+- **全局模拟水印**：离线演练生成的任何报告必须在标题、摘要与每个数据块显式标注 `SIMULATED / 离线模拟演练数据，非真实市场事实`。
+- **L3 本地源边界**：仓库内置的本地 AKShare stdio 适配器（`tools/akshare_mcp_server.py`）固定标记 `confidence: L3` 与 `second_hand: true`，仅作补充源，**不得覆写或绕过 `trust_min: L1` 或 `trust_min: L2` 的能力门槛**，不满足可信度要求的字段仍须进入 `missing_fields`。
 
 ---
 

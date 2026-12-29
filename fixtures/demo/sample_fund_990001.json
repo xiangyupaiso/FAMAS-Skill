@@ -1,0 +1,451 @@
+{
+  "metadata": {
+    "simulated": true,
+    "watermark": "SIMULATED / 离线模拟演练数据，非真实市场事实",
+    "fixture_version": "2.0.0",
+    "description": "100% 虚构合成基金演练夹具，覆盖基础档案、净值序列、费率表、模拟季报片段、多源冲突与跨文档误召回边界用例，禁止用于任何真实投资决策。",
+    "contains_real_market_data": false
+  },
+  "envelope": {
+    "workflow_id": "core/a_single_fund",
+    "generated_at": "2026-11-15T10:00:00+08:00",
+    "lens": "retail",
+    "inputs": {
+      "fund_code": "990001.OF",
+      "lookback": "3y",
+      "lens": "retail"
+    },
+    "blocks": {},
+    "missing_fields": [
+      "research_reports",
+      "assumption_tables",
+      "trading_costs"
+    ],
+    "source_conflicts": [
+      {
+        "field": "performance_metrics.top10_ratio",
+        "basis": "季末前十大重仓股占基金资产净值比例（2026Q3）",
+        "sources": [
+          {
+            "source": "SIMULATED 模拟季报披露原文（虚构）",
+            "value": 54.2,
+            "unit": "%",
+            "as_of": "2026Q3",
+            "confidence": "L1"
+          },
+          {
+            "source": "SIMULATED 模拟第三方开源抓取源（虚构）",
+            "value": 51.8,
+            "unit": "%",
+            "as_of": "2026Q3",
+            "confidence": "L3",
+            "second_hand": true
+          }
+        ],
+        "resolution": "口径一致但存在 2.4 个百分点差异；按 policies/source-trust.md 列明分歧，优先采信 L1 模拟季报值并触发 unresolved_source_conflict 复核提示"
+      }
+    ],
+    "out_of_scope": "本演练仅使用虚构合成数据验证 FAMAS 链路与输出闸，不覆盖真实基金业绩、实时行情与持牌研报全文。",
+    "market_state": "SIMULATED 离线演练快照（基准日 2026-11-13，休市模拟状态）",
+    "compliance_checked": true,
+    "disclaimer": "本报告仅作信息整理与适配度分析，不构成投资建议。基金过往业绩不预示未来表现。市场有风险，投资需谨慎。"
+  },
+  "nav_series": {
+    "fund_code": "990001.OF",
+    "adjustment": "复权单位净值（模拟合成，季频采样）",
+    "frequency": "quarterly",
+    "provenance": {
+      "source": "SIMULATED 离线演练净值合成器（虚构）",
+      "as_of": "2026-11-13",
+      "confidence": "L3",
+      "second_hand": true,
+      "estimated": false,
+      "method": "合成 13 期季度复权净值序列，仅用于离线指标计算演练"
+    },
+    "points": [
+      {"date": "2023-11-13", "nav": 1.0000, "benchmark_nav": 1.0000},
+      {"date": "2024-02-13", "nav": 1.0420, "benchmark_nav": 1.0280},
+      {"date": "2024-05-13", "nav": 1.0950, "benchmark_nav": 1.0610},
+      {"date": "2024-08-13", "nav": 0.9850, "benchmark_nav": 0.9920},
+      {"date": "2024-11-13", "nav": 1.0680, "benchmark_nav": 1.0450},
+      {"date": "2025-02-13", "nav": 1.1320, "benchmark_nav": 1.0890},
+      {"date": "2025-05-13", "nav": 1.1840, "benchmark_nav": 1.1120},
+      {"date": "2025-08-13", "nav": 1.0310, "benchmark_nav": 1.0350},
+      {"date": "2025-11-13", "nav": 1.1160, "benchmark_nav": 1.0780},
+      {"date": "2026-02-13", "nav": 1.1790, "benchmark_nav": 1.1210},
+      {"date": "2026-05-13", "nav": 1.2420, "benchmark_nav": 1.1580},
+      {"date": "2026-08-13", "nav": 1.1680, "benchmark_nav": 1.1190},
+      {"date": "2026-11-13", "nav": 1.2350, "benchmark_nav": 1.1620}
+    ]
+  },
+  "fee_schedule": {
+    "management_fee_pct": 1.20,
+    "custody_fee_pct": 0.20,
+    "service_fee_pct": 0.00,
+    "subscription_fee_pct": 0.15,
+    "redemption_fee_by_horizon": {
+      "<7d": 1.50,
+      "7d-30d": 0.75,
+      "30d-365d": 0.50,
+      ">=365d": 0.00
+    },
+    "provenance": {
+      "source": "SIMULATED 演练示例招募说明书（虚构）",
+      "as_of": "2026-09-30",
+      "release_date": "2026-10-10",
+      "confidence": "L1",
+      "second_hand": false,
+      "estimated": false,
+      "method": "合成费率表，年化百分比口径"
+    }
+  },
+  "periodic_report_candidates": [
+    {
+      "doc_title": "演练示例均衡混合型证券投资基金 2026 年第 3 季度报告",
+      "fund_code": "990001.OF",
+      "report_type": "quarterly",
+      "report_period": "2026Q3",
+      "disclosure_date": "2026-10-25",
+      "section": "§4.4 报告期内基金投资策略和运作分析",
+      "page_or_para": "第 6 页第 2 段",
+      "text": "SIMULATED 模拟摘录：本报告期内基金维持中高权益仓位，均衡配置先进制造与消费龙头，适度控制单一行业暴露。",
+      "provenance": {
+        "source": "SIMULATED 演练示例 2026Q3 季报（虚构）",
+        "as_of": "2026Q3",
+        "release_date": "2026-10-25",
+        "confidence": "L1",
+        "second_hand": false,
+        "estimated": false
+      }
+    },
+    {
+      "doc_title": "演练示例蓝筹精选混合型证券投资基金 2026 年第 3 季度报告",
+      "fund_code": "990002.OF",
+      "report_type": "quarterly",
+      "report_period": "2026Q3",
+      "disclosure_date": "2026-10-25",
+      "section": "§4.4 报告期内基金投资策略和运作分析",
+      "page_or_para": "第 5 页第 1 段",
+      "text": "SIMULATED 刻意构造跨文档误召回样本：本报告期港股仓位升至 42%，区间净值增长 28.50%（来自虚构同名相近基金 990002.OF，应被 document_title_match 拦截）。",
+      "provenance": {
+        "source": "SIMULATED 跨文档误召回测试样例（虚构 990002.OF）",
+        "as_of": "2026Q3",
+        "release_date": "2026-10-25",
+        "confidence": "L1",
+        "second_hand": false,
+        "estimated": false
+      }
+    }
+  ],
+  "blocks": {
+    "fund_profile": {
+      "fund_code": "990001.OF",
+      "fund_name": "演练示例均衡混合A（虚构）",
+      "fund_basic": {
+        "value": "990001.OF / 演练示例均衡混合A / 偏股混合型 / 成立日 2020-06-15 / 示例演练基金管理有限公司（虚构）",
+        "provenance": {
+          "source": "SIMULATED 演练示例基金合同（虚构）",
+          "as_of": "2026-11-13",
+          "confidence": "L1",
+          "second_hand": false,
+          "estimated": false
+        }
+      },
+      "fund_type": "active",
+      "share_classes": "A类（前端申购，无销售服务费）/ C类（无申购费，0.40%年化销售服务费）",
+      "investment_scope": "A股及港股通标的股票、债券、货币市场工具（虚构合同条款）",
+      "stock_position_range": "60% - 95%（占基金资产）",
+      "investable_assets": "权益类资产、固收类资产、现金及政府债券",
+      "special_permissions": "支持港股通（不超过股票资产的 30%）；不参与衍生品投机",
+      "benchmark": "演练沪深核心300模拟指数×75% + 演练中债综合模拟指数×25%（生效日 2026-06-01，版本 v2.0 已做版本核对；原基准于 2026-05-31 终止）",
+      "benchmark_weights": "75% 权益模拟指数 / 25% 债券模拟指数",
+      "fee_schedule": "管理费 1.20%/年，托管费 0.20%/年，销售服务费 0.00%/年（A类）",
+      "holder_structure": "个人投资者 68.4% / 机构投资者 31.6%（2026H1 模拟快照）",
+      "institutional_ratio_trend": "近两期机构占比 29.1% -> 31.6%（小幅上升，无单一持有人超 20%）",
+      "special_clauses": "连续 60 个工作日资产净值低于 5000 万元触发清盘预警条款（虚构）",
+      "etf_linkage": "非 ETF 联接基金"
+    },
+    "performance_metrics": {
+      "window": "2023-11-13 至 2026-11-13（近 3 年模拟季频窗口）",
+      "annual_return_1y": {
+        "value": 10.66,
+        "unit": "%",
+        "window": "1y",
+        "provenance": {
+          "source": "SIMULATED 离线演练净值合成器（虚构）",
+          "as_of": "2026-11-13",
+          "confidence": "L3",
+          "second_hand": true,
+          "estimated": false
+        }
+      },
+      "annual_return_3y": {
+        "value": 7.29,
+        "unit": "%",
+        "window": "3y",
+        "provenance": {
+          "source": "SIMULATED 离线演练净值合成器（虚构）",
+          "as_of": "2026-11-13",
+          "confidence": "L3",
+          "second_hand": true,
+          "estimated": false
+        }
+      },
+      "annual_return_5y": {
+        "value": null,
+        "unit": "%",
+        "window": "5y",
+        "provenance": {
+          "source": "SIMULATED 离线演练净值合成器（虚构）",
+          "as_of": "2026-11-13",
+          "confidence": "L3",
+          "second_hand": true,
+          "estimated": false,
+          "method": "夹具仅提供 3 年模拟窗口，5 年指标留空不估算"
+        }
+      },
+      "benchmark_used": "演练沪深核心300模拟指数×75% + 演练中债综合模拟指数×25%（benchmark_version v2.0，生效日 2026-06-01，跨期对照已标注版本变更边界）",
+      "alpha": {
+        "value": 2.16,
+        "unit": "%",
+        "window": "3y",
+        "provenance": {
+          "source": "SIMULATED 离线演练净值合成器（虚构）",
+          "as_of": "2026-11-13",
+          "confidence": "L3",
+          "second_hand": true,
+          "estimated": false
+        }
+      },
+      "alpha_alt_benchmark": {
+        "value": 0.45,
+        "unit": "%",
+        "window": "3y",
+        "provenance": {
+          "source": "SIMULATED 替代基准测算（演练中证800模拟指数，虚构）",
+          "as_of": "2026-11-13",
+          "confidence": "L3",
+          "second_hand": true,
+          "estimated": false,
+          "method": "换用更宽基替代基准检验超额敏感性"
+        }
+      },
+      "max_drawdown": {
+        "value": -12.92,
+        "unit": "%",
+        "window": "3y",
+        "provenance": {
+          "source": "SIMULATED 离线演练净值合成器（虚构）",
+          "as_of": "2026-11-13",
+          "confidence": "L3",
+          "second_hand": true,
+          "estimated": false
+        }
+      },
+      "drawdown_recovery_days": 182,
+      "sharpe_ratio": {
+        "value": 0.54,
+        "unit": "ratio",
+        "window": "3y",
+        "provenance": {
+          "source": "SIMULATED 离线演练净值合成器（虚构）",
+          "as_of": "2026-11-13",
+          "confidence": "L3",
+          "second_hand": true,
+          "estimated": false,
+          "method": "无风险利率假设 2.0% 年化"
+        }
+      },
+      "calmar_ratio": {
+        "value": 0.56,
+        "unit": "ratio",
+        "window": "3y",
+        "provenance": {
+          "source": "SIMULATED 离线演练净值合成器（虚构）",
+          "as_of": "2026-11-13",
+          "confidence": "L3",
+          "second_hand": true,
+          "estimated": false
+        }
+      },
+      "volatility": {
+        "value": 9.81,
+        "unit": "%",
+        "window": "3y",
+        "provenance": {
+          "source": "SIMULATED 离线演练净值合成器（虚构）",
+          "as_of": "2026-11-13",
+          "confidence": "L3",
+          "second_hand": true,
+          "estimated": false
+        }
+      },
+      "downside_risk": "最大单季跌幅 -12.92%（2025Q3 模拟回撤区间）",
+      "rolling_stability": "近 3 年滚动 12 月正收益占比 77.8%（模拟序列）",
+      "monthly_win_rate": "季频胜率 66.7%（8/12 期正收益，模拟）",
+      "style_tilt": "大盘均衡偏成长（模拟持仓聚类）",
+      "style_drift_distance": 0.42,
+      "style_method": "模拟行业权重偏离度欧氏距离",
+      "top_sectors": "先进制造 26.5%、消费电子 18.2%、医药生物 14.0%（2026Q3 模拟季末快照）",
+      "sector_hhi": 0.145,
+      "sector_deviation": "相对基准超配先进制造 +8.5%",
+      "top10_ratio": {
+        "value": 54.2,
+        "unit": "%",
+        "window": "2026Q3",
+        "provenance": {
+          "source": "SIMULATED 模拟季报披露原文（虚构）",
+          "as_of": "2026Q3",
+          "confidence": "L1",
+          "second_hand": false,
+          "estimated": false
+        }
+      },
+      "turnover_trend": "近两期年化换手率 165% -> 148%（中等偏低，模拟）",
+      "report_period": "2026Q3"
+    },
+    "cost_model": {
+      "management_fee": "1.20%/年",
+      "custody_fee": "0.20%/年",
+      "service_fee": "0.00%/年（A类）",
+      "subscription_fee": "0.15%（模拟一折申购费）",
+      "redemption_fee_by_horizon": "<7天 1.50%；7-30天 0.75%；30-365天 0.50%；>=1年 0.00%",
+      "hidden_cost": {
+        "value": 0.25,
+        "unit": "%/年",
+        "window": "assumption-driven",
+        "provenance": {
+          "source": "SIMULATED 成本模型假设驱动参数（虚构）",
+          "as_of": "2026-11-13",
+          "confidence": "L2",
+          "second_hand": false,
+          "estimated": true,
+          "method": "assumption-driven 估算：双边冲击与换手隐性交易成本按 0.25%/年假设"
+        }
+      },
+      "tcr_1y": {
+        "value": 1.80,
+        "unit": "%",
+        "window": "1y",
+        "provenance": {
+          "source": "SIMULATED 费率模型计算（含假设驱动估算隐性成本）",
+          "as_of": "2026-11-13",
+          "confidence": "L2",
+          "second_hand": false,
+          "estimated": true,
+          "method": "管理费+托管费+申购摊销+假设驱动隐性交易成本"
+        }
+      },
+      "tcr_3y": {
+        "value": 1.70,
+        "unit": "%/年",
+        "window": "3y",
+        "provenance": {
+          "source": "SIMULATED 费率模型计算（含假设驱动估算隐性成本）",
+          "as_of": "2026-11-13",
+          "confidence": "L2",
+          "second_hand": false,
+          "estimated": true,
+          "method": "3年持有期年化总持有成本（含 assumption-driven 估算项）"
+        }
+      },
+      "tcr_5y": {
+        "value": 1.68,
+        "unit": "%/年",
+        "window": "5y",
+        "provenance": {
+          "source": "SIMULATED 费率模型计算（含假设驱动估算隐性成本）",
+          "as_of": "2026-11-13",
+          "confidence": "L2",
+          "second_hand": false,
+          "estimated": true
+        }
+      },
+      "erosion_ratio": "总持有成本约占近3年模拟年化毛收益的 18.9%",
+      "peer_tcr_median": "1.65%/年（模拟同类偏股混合中位数）",
+      "fee_percentile": "位于模拟同类 55% 分位",
+      "current_scale": "28.60 亿元（2026Q3 模拟季末快照）",
+      "scale_trend": "近 4 季 24.1 -> 26.8 -> 27.9 -> 28.6 亿元（温和增长）",
+      "capacity_flag": false,
+      "liquidation_line_flag": false,
+      "qdii_surcharge": "不适用（非 QDII）",
+      "assumptions": "trading_costs 为 assumption-driven 假设驱动估算（estimated=true），假设年化隐性冲击成本 0.25%，非实测成交滑点",
+      "breakeven_horizon": "A类相对C类（0.40%/年销售服务费）持有约 4.5 个月达到费用临界点",
+      "tcr_by_horizon_table": "1年 1.80% / 3年 1.70%/年 / 5年 1.68%/年（含假设驱动估算）"
+    },
+    "people": {
+      "managers": "示例基金经理甲（虚构，单独管理）",
+      "tenure_start": "2021-03-01",
+      "tenure_years": 5.7,
+      "co_management_ratio": "0%（单经理独立管理）",
+      "roster_changes": "近 3 年无基金经理离任或变更记录（模拟）",
+      "core_sectors": "先进制造、消费电子、医药生物",
+      "sector_count": 3,
+      "sector_stability": "近 4 季前三大行业重合度 83%（模拟）",
+      "style_characteristics": "均衡成长、控制单一行业上限（模拟）",
+      "stability_score": "中偏高（基于任期与行业重合度模拟评分）",
+      "stability_score_rule": "任期>5年且无离任记录、前三大行业重合度>75%",
+      "adverse_window": "2025Q3 模拟回调区间",
+      "adverse_relative_rank": "同类前 38%（模拟样本 420 只）",
+      "adverse_drawdown": "-12.92%（同期模拟基准 -6.92%）"
+    },
+    "macro_context": {
+      "bond_10y": {
+        "value": 2.15,
+        "unit": "%",
+        "window": "2026-11-13",
+        "provenance": {
+          "source": "SIMULATED 宏观利率模拟快照（虚构）",
+          "as_of": "2026-11-13",
+          "confidence": "L2",
+          "second_hand": false,
+          "estimated": false
+        }
+      },
+      "bond_10y_percentile": "近 5 年 18% 分位（模拟）",
+      "percentile_window": "5y（2021-11 至 2026-11 模拟）",
+      "yield_curve": "温和陡峭（10Y-1Y 利差 +62bp，模拟）",
+      "fx_trend": "模拟汇率区间窄幅震荡",
+      "fx_volatility": "低波动（模拟）",
+      "style_strength": "大盘成长相对小盘价值阶段占优（模拟）",
+      "policy_items": "模拟宏观流动性保持合理充裕，产业政策聚焦制造业升级",
+      "strategy_exposure_table": "均衡偏成长权益策略在低利率+温和陡峭环境下历史弹性中等（模拟参考）"
+    },
+    "periodic_report": {
+      "report_type": "quarterly",
+      "report_period": "2026Q3",
+      "disclosure_date": "2026-10-25",
+      "source_doc": "演练示例均衡混合型证券投资基金 2026 年第 3 季度报告（虚构，document_title_match 已校验）",
+      "manager_strategy_text": "SIMULATED 模拟摘录：维持中高权益仓位，均衡配置先进制造与消费龙头。",
+      "manager_performance_commentary": "报告期内净值小幅回撤后企稳（模拟）。",
+      "manager_outlook": "关注制造业盈利修复节奏（仅作管理人表述原文摘录，非 FAMAS 观点）。",
+      "portfolio_asset_mix": "股票 84.5%（占基金总资产）/ 债券 8.2% / 现金及等价物 7.3%（2026Q3 季末快照，非实时）",
+      "top_holdings_in_report": "模拟示例重仓股 1-10 合计占基金资产净值 54.2%",
+      "sector_allocation_in_report": "先进制造 26.5%、消费电子 18.2%、医药生物 14.0%",
+      "bond_and_derivative_exposure": "国债及政策性金融债 8.2%，无衍生品持仓",
+      "financial_statement_items": "季报未披露完整资产负债表与附注（status: not_disclosed）",
+      "auditor_opinion": "季报不适用审计意见（status: not_disclosed，不得推定存在审计意见）",
+      "share_and_holder_changes": "期末份额 23.16 亿份，较期初净申购 +0.85 亿份（模拟）",
+      "fee_detail_in_report": "季报未单列全部费用明细，已与招募说明书 fee_schedule 核对无冲突（模拟）",
+      "material_events": "报告期内无重大诉讼或管理人变更（模拟）",
+      "said_vs_done_findings": "管理人称均衡配置制造与消费，季末持仓前两大行业合计 44.7%，表述与快照基本一致（模拟）",
+      "clause_consistency_findings": "合同规定股票仓位 60%-95%（占基金资产），观测值 84.5%（占基金总资产），落在约束区间内（仅陈述观测，不作定性法律判断）",
+      "cross_period_narrative_diff": "较上期模拟季报新增关注制造业出海弹性（模拟）",
+      "quoted_excerpts": [
+        {
+          "section": "§4.4 报告期内基金投资策略和运作分析",
+          "text": "SIMULATED 模拟摘录：本报告期内基金维持中高权益仓位，均衡配置先进制造与消费龙头，适度控制单一行业暴露。",
+          "page_or_para": "第 6 页第 2 段"
+        }
+      ],
+      "not_disclosed_sections": [
+        "完整财务报表附注（季报不披露）",
+        "审计意见（季报不适用）"
+      ],
+      "not_retrievable_sections": [
+        "无目标章节缺失；但检索阶段拦截并剔除 1 条跨文档误召回样本（990002.OF，已标 rejected_cross_document）"
+      ],
+      "caveats": "报告期末快照，非实时；全部内容为 SIMULATED 离线演练合成文本。"
+    }
+  }
+}

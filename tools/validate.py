@@ -1501,6 +1501,95 @@ for doc in ("SETUP.md", "README.md", "README.en.md"):
         if re.search(r"pyyaml", dtxt, re.I) is None:
             err(f"[同步] {doc} 未提及 PyYAML 依赖")
 
+pyproject_path = Path("pyproject.toml")
+if not pyproject_path.exists():
+    err("[同步] 缺少仓库根 pyproject.toml")
+else:
+    pyproj_txt = pyproject_path.read_text(encoding="utf-8")
+    if re.search(r"pyyaml", pyproj_txt, re.I) is None:
+        err("[同步] pyproject.toml 未声明 PyYAML 基础依赖")
+    if re.search(r"^\s*mcp\s*=\s*\[", pyproj_txt, re.M) is None:
+        err("[同步] pyproject.toml 未声明可选依赖分组 mcp")
+    if re.search(r"akshare", pyproj_txt, re.I) is None:
+        err("[同步] pyproject.toml 的 mcp 可选分组未声明 akshare")
+
+for script_rel in ("tools/demo_runner.py", "tools/akshare_mcp_server.py"):
+    sp = Path(script_rel)
+    if not sp.exists():
+        err(f"[同步] 缺少工具脚本 {script_rel}")
+    else:
+        try:
+            ast.parse(sp.read_text(encoding="utf-8"))
+        except SyntaxError as e:
+            err(f"[同步] {script_rel} 语法错误: {e}")
+
+gw_sim_txt = Path("data/gateway.md").read_text(encoding="utf-8")
+if "SIMULATED" not in gw_sim_txt or "禁止静默回退" not in gw_sim_txt:
+    err("[同步] data/gateway.md 缺少模拟模式隔离规则（SIMULATED / 禁止静默回退）")
+
+demo_fixture_files = sorted(glob.glob("fixtures/demo/*.json"))
+if not demo_fixture_files:
+    err("[同步] fixtures/demo/ 下缺少离线演练 JSON 夹具")
+else:
+    env_required_keys = set((contract.get("envelope") or {}).get("required") or [])
+    prov_required_keys = set(
+        ((contract.get("$defs") or {}).get("provenance") or {}).get("required")
+        or ["source", "as_of", "confidence"]
+    )
+
+    def _collect_fixture_provs(node, pfx="$"):
+        out = []
+        if isinstance(node, dict):
+            if "provenance" in node and isinstance(node["provenance"], dict):
+                out.append((f"{pfx}.provenance", node["provenance"]))
+            for k, v in node.items():
+                if k != "provenance":
+                    out.extend(_collect_fixture_provs(v, f"{pfx}.{k}"))
+        elif isinstance(node, list):
+            for idx, item in enumerate(node):
+                out.extend(_collect_fixture_provs(item, f"{pfx}[{idx}]"))
+        return out
+
+    for fpath in demo_fixture_files:
+        frel = rel(fpath)
+        fdata = parsed.get(frel)
+        if not isinstance(fdata, dict):
+            err(f"[同步] 离线演练夹具 {frel} 必须为 JSON 对象")
+            continue
+        meta = fdata.get("metadata")
+        if not isinstance(meta, dict) or meta.get("simulated") is not True:
+            err(f"[同步] 离线演练夹具 {frel} 必须声明 metadata.simulated = true")
+        if not isinstance(meta, dict) or "SIMULATED" not in str(meta.get("watermark", "")):
+            err(f"[同步] 离线演练夹具 {frel} 必须在 metadata.watermark 包含 SIMULATED")
+        if isinstance(meta, dict) and meta.get("contains_real_market_data") is not False:
+            err(f"[同步] 离线演练夹具 {frel} 必须声明 metadata.contains_real_market_data = false")
+        fenv = fdata.get("envelope")
+        if not isinstance(fenv, dict):
+            err(f"[同步] 离线演练夹具 {frel} 缺少 envelope")
+        else:
+            for rk in sorted(env_required_keys - set(fenv.keys())):
+                err(f"[同步] 离线演练夹具 {frel} 的 envelope 缺少必填字段 {rk}")
+        fblocks = fdata.get("blocks")
+        if not isinstance(fblocks, dict) or not fblocks:
+            err(f"[同步] 离线演练夹具 {frel} 的 blocks 不能为空")
+        else:
+            for bname, bval in fblocks.items():
+                if bname not in blocks:
+                    err(f"[同步] 离线演练夹具 {frel} 引用未知契约块 blocks.{bname}")
+                elif isinstance(bval, dict):
+                    allowed_f = set(blocks[bname].get("fields") or [])
+                    for fld in sorted(set(bval.keys()) - allowed_f):
+                        err(f"[同步] 离线演练夹具 {frel} 的 blocks.{bname}.{fld} 不在契约字段清单中")
+        fprovs = _collect_fixture_provs(fdata)
+        if not fprovs:
+            err(f"[同步] 离线演练夹具 {frel} 未包含任何 provenance 元数据")
+        for ppath, pdict in fprovs:
+            for pk in sorted(prov_required_keys):
+                if not pdict.get(pk):
+                    err(f"[同步] 离线演练夹具 {frel} 的 {ppath} 缺少 {pk}")
+            if pdict.get("confidence") not in {"L1", "L2", "L3"}:
+                err(f"[同步] 离线演练夹具 {frel} 的 {ppath}.confidence 非法: {pdict.get('confidence')}")
+
 # ---------- 汇总 ----------
 non_dot_files = [p for p in glob.glob("**/*", recursive=True) if os.path.isfile(p)]
 print(f"FAMAS v2.0 校验 | 非隐藏文件 {len(non_dot_files)}（不含 .gitignore 等 dotfiles） "

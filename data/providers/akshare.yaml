@@ -3,8 +3,8 @@ id: akshare
 name: "AKShare（本地开源数据封装）"
 trust: L3
 priority: 90
-status: "开源 Python 数据库，需自行封装为 MCP 或由网关本地调用"
-note: "无 SLA、无商业数据再分发授权；仅用于补充性、可交叉验证的字段。开源许可覆盖代码，不自动覆盖所抓取数据的再分发权"
+status: "仓库内置轻量级纯 Python 本地 stdio MCP 适配器（tools/akshare_mcp_server.py），安装可选依赖 pip install -e '.[mcp]' 后可零密钥启动"
+note: "无 SLA、无商业数据再分发授权；仅用于补充性、可交叉验证的字段，不得覆写或绕过 trust_min: L1 或 L2 门槛。开源许可覆盖代码，不自动覆盖所抓取数据的再分发权"
 
 auth:
   recommended: "本地 stdio，无需账号"
