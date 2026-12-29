@@ -1,0 +1,26 @@
+name: Validate FAMAS Repository
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: python3 -m pip install --upgrade pyyaml
+
+      - name: Run structural validator (strict)
+        run: python3 tools/validate.py --strict
+
+      - name: Run report compliance gate (strict)
+        run: python3 tools/check_report.py --strict
