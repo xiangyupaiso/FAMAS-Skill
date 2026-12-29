@@ -46,6 +46,32 @@ BENCHMARK_MARKERS = (
     "生效日", "版本核对", "benchmark_version", "基准变更", "未核对", "versioning",
 )
 
+HTML_TAG_RE = re.compile(r"<[^>]+>")
+MD_INLINE_RE = re.compile(r"\*\*|__|`|~~")
+
+CAP_RESTRICTED_RE = re.compile(
+    r"(?:confidence_cap|置信度上限|(?:本轮)?结论强度)\s*(?:[:：=为]\s*)?[\"'「『（(]?(weak|invalid)\b",
+    re.I,
+)
+VETO_TRIGGERED_RE = re.compile(
+    r"(?:(?P<neg>无|未触发|未命中|不存在|不触发|非|未出现|未发生)\s*)?"
+    r"(?:前提不成立|(?:一票)?否决项\s*(?:[:：]\s*)?(?:已触发|已命中))"
+)
+RATING_OUTPUT_RE = re.compile(
+    r"星级\s*(?:[:：=为]\s*|\s+)[1-5]"
+    r"|[★⭐]"
+    r"|适配度\s*(?:[:：=为]\s*|\s+)(?:较高|较低|中等|高|中|低)"
+)
+RATING_NEGATION_RE = re.compile(
+    r"(?:不输出|禁止输出|不得输出|不给出|不评定|未输出|无)\s*$"
+)
+FOUR_PART_CHECKS = (
+    ("核心假设", re.compile(r"核心假设|hypothesis", re.I)),
+    ("支持证据", re.compile(r"支持证据|evidence_refs", re.I)),
+    ("反证", re.compile(r"反证|counter_evidence", re.I)),
+    ("失效条件", re.compile(r"失效条件|invalidation_conditions", re.I)),
+)
+
 
 def forbidden_words() -> list[str]:
     p = ROOT / "policies" / "forbidden-words.txt"
@@ -64,12 +90,39 @@ def strip_meta(text: str) -> str:
     )
 
 
-def scan(path: Path, words: list[str]) -> tuple[list[str], list[str]]:
+def to_plain_text(text: str) -> str:
+    """去除 HTML 标签与常见 Markdown 行内强调标记，便于统一匹配。"""
+    text = HTML_TAG_RE.sub(" ", text)
+    text = MD_INLINE_RE.sub("", text)
+    return text
+
+
+def detect_restricted_state(plain: str) -> str | None:
+    """检测结论是否处于 weak / invalid 或一票否决（前提不成立）受限状态。"""
+    cap_match = CAP_RESTRICTED_RE.search(plain)
+    if cap_match:
+        return f"confidence_cap={cap_match.group(1).lower()}"
+    for m in VETO_TRIGGERED_RE.finditer(plain):
+        if not m.group("neg"):
+            return "一票否决/前提不成立"
+    return None
+
+
+def has_forbidden_rating(plain: str) -> bool:
+    """检测是否输出了星级、星形符号或适配度分档（排除否定措辞）。"""
+    for m in RATING_OUTPUT_RE.finditer(plain):
+        prefix = plain[max(0, m.start() - 12):m.start()]
+        if RATING_NEGATION_RE.search(prefix):
+            continue
+        return True
+    return False
+
+
+def scan_text(raw: str, words: list[str], name: str = "") -> tuple[list[str], list[str]]:
     errors: list[str] = []
     warnings: list[str] = []
-    raw = path.read_text(encoding="utf-8")
     body = strip_meta(raw)
-    name = path.name
+    plain = to_plain_text(body)
 
     # 1 禁止词（正文）
     hits = [w for w in words if w in body]
@@ -81,8 +134,13 @@ def scan(path: Path, words: list[str]) -> tuple[list[str], list[str]]:
         errors.append("固定免责声明缺失或与 policies/compliance.md 不逐字一致")
 
     # 以下只针对报告类产物（探测记录、模板说明等不强制）
-    is_report = bool(re.search(r"业绩|净值|持仓|基金", raw)) and bool(
-        re.search(r"来源|provenance|数据源", raw)
+    is_probe_or_meta = bool(
+        re.search(r"能力探测记录|一次性会话观测记录|模板说明", raw[:600])
+    ) or "probe" in name.lower()
+    is_report = (
+        not is_probe_or_meta
+        and bool(re.search(r"业绩|净值|持仓|基金", raw))
+        and bool(re.search(r"来源|provenance|数据源", raw))
     )
     if not is_report:
         warnings.append("非报告类产物，跳过口径/溯源检查")
@@ -119,16 +177,73 @@ def scan(path: Path, words: list[str]) -> tuple[list[str], list[str]]:
     if "estimated" in raw.lower() and not re.search(r"估算|假设驱动|assumption", raw, re.I):
         errors.append("出现 estimated 标记但未说明其为估算/假设驱动，存在伪装成实测的风险")
 
-    # 8 结论强度与星级的一致性
-    if re.search(r"confidence_cap\s*=\s*weak|结论强度为 `?weak|本轮结论强度", raw):
-        if re.search(r"星级\s*[:：]\s*[1-5]|适配度\s*[:：]\s*(高|中|低)", raw):
-            errors.append("结论强度 weak 却仍输出星级或适配度分档")
+    # 8 结论强度 / 否决状态与星级、适配度分档的一致性
+    restricted_reason = detect_restricted_state(plain)
+    if restricted_reason and has_forbidden_rating(plain):
+        errors.append(f"结论受限（{restricted_reason}）却仍输出星级或适配度分档")
+
+    # 9 四段式判断结构（judgment/framework.md）
+    missing_parts = [label for label, pat in FOUR_PART_CHECKS if not pat.search(plain)]
+    if missing_parts:
+        errors.append(
+            f"缺少四段式判断必要段落（judgment/framework.md）: {', '.join(missing_parts)}"
+        )
+
+    # 10 反证引擎（devils_advocate）必要标记（capabilities/devils_advocate.md）
+    has_none_found = bool(re.search(r"none_found_and_why|无反证发现", plain, re.I))
+    has_weakest = bool(re.search(r"最薄弱假设|weakest_assumptions|反证引擎", plain, re.I))
+    has_alt_explanation = bool(re.search(r"替代解释|alternative_explanations", plain, re.I))
+    if not has_none_found and not (has_weakest and has_alt_explanation):
+        errors.append(
+            "缺少反证引擎必要标记（需包含最薄弱假设与替代解释，或显式注明 none_found_and_why）"
+        )
+
+    # 11 一票否决检查显式披露（judgment/framework.md & judgment/veto-rules.yaml）
+    if not re.search(r"一票否决|veto_checks|否决项|前提不成立", plain, re.I):
+        errors.append(
+            "缺少一票否决检查显式披露（应包含一票否决 / 否决项 / veto_checks 状态）"
+        )
 
     return errors, warnings
 
 
+def scan(path: Path, words: list[str]) -> tuple[list[str], list[str]]:
+    raw = path.read_text(encoding="utf-8")
+    return scan_text(raw, words, name=path.name)
+
+
+def _sample_report(
+    *,
+    cap_line: str = "- 本轮结论强度为 `strong`\n- **置信度上限**：`strong`",
+    veto_line: str = "- **一票否决项**：全部未命中",
+    rating_line: str = "- 稳健型投资者：适配度 高，依据近 3 年回撤与费率\n- 星级：★★★★☆",
+    counter_line: str = "- 最薄弱假设：季报持仓可代表当前敞口\n- 替代解释：超额部分来自板块行情",
+    four_part_block: str | None = None,
+) -> str:
+    if four_part_block is None:
+        four_part_block = (
+            "- **核心假设**：经理能力圈与费率结构稳定\n"
+            "- **支持证据**：近 3 年业绩与季报持仓（L2，2026-09-30）\n"
+            "- **反证**：见反证引擎输出\n"
+            "- **失效条件**：基金经理离任或规模突破容量阈值"
+        )
+    return "\n".join([
+        "## 基金综合评级卡 — 000001.OF 示例基金",
+        "来源：Wind Alice · 报告期 2026Q3（2026-09-30）· 置信度 L2",
+        "基金业绩与持仓快照核对完成。",
+        cap_line,
+        veto_line,
+        rating_line,
+        counter_line,
+        four_part_block,
+        "- missing_fields：无",
+        "- source_conflicts：无分歧",
+        DISCLAIMER,
+    ])
+
+
 def self_test(words: list[str]) -> list[str]:
-    """检查器自身自检：越界能拦、合规不误杀、元描述不误杀。"""
+    """检查器自身自检：越界能拦、合规不误杀、元描述不误杀、判断层约束有效。"""
     problems: list[str] = []
     violating = "综合来看该基金值得入手，建议加仓，优先关注，目标价 1.25，稳赚无风险收益。"
     compliant = "该基金对稳健型投资者的适配度为中等，需关注规模变化与经理任职状态。"
@@ -144,6 +259,100 @@ def self_test(words: list[str]) -> list[str]:
         problems.append("自检失败：合规样例被误杀")
     if [w for w in words if w in strip_meta(meta)]:
         problems.append("自检失败：合规元描述被字面匹配误杀（豁免逻辑失效）")
+
+    # 合规 strong 报告（含「本轮结论强度」、星形符号与空格分隔适配度）必须通过
+    strong_errs, strong_warns = scan_text(_sample_report(), words)
+    if strong_errs or strong_warns:
+        problems.append(f"自检失败：合规 strong 报告被误杀: {strong_errs + strong_warns}")
+
+    # 使用 none_found_and_why 的合规 strong 报告必须通过
+    nf_errs, nf_warns = scan_text(
+        _sample_report(counter_line="- none_found_and_why：五类反证检索完毕均无实质发现"),
+        words,
+    )
+    if nf_errs or nf_warns:
+        problems.append(f"自检失败：none_found_and_why 合规报告被误杀: {nf_errs + nf_warns}")
+
+    # 合规 weak 报告（含否定表述「不输出星级或适配度分档」）必须通过
+    weak_ok_errs, weak_ok_warns = scan_text(
+        _sample_report(
+            cap_line="- **置信度上限**：`weak`",
+            rating_line="- 按框架不输出星级或适配度分档，仅输出需关注的观测指标",
+        ),
+        words,
+    )
+    if weak_ok_errs or weak_ok_warns:
+        problems.append(f"自检失败：合规 weak 报告被误杀: {weak_ok_errs + weak_ok_warns}")
+
+    # 模板 weak 报告输出星形符号必须拦截
+    weak_star_errs, _ = scan_text(
+        _sample_report(
+            cap_line="- 置信度上限：weak",
+            rating_line="- 星级：★★★★☆",
+        ),
+        words,
+    )
+    if not any("结论受限" in e for e in weak_star_errs):
+        problems.append("自检失败：weak 结论输出星形符号未被拦截")
+
+    # 模板 weak 报告输出空格分隔适配度必须拦截
+    weak_fit_errs, _ = scan_text(
+        _sample_report(
+            cap_line="- **置信度上限**：`weak`",
+            rating_line="- 稳健型投资者：适配度 高，依据历史回撤",
+        ),
+        words,
+    )
+    if not any("结论受限" in e for e in weak_fit_errs):
+        problems.append("自检失败：weak 结论输出空格分隔适配度未被拦截")
+
+    # invalid 上限输出星级或适配度（含 HTML 格式）必须拦截
+    invalid_errs, _ = scan_text(
+        _sample_report(
+            cap_line="<p><b>置信度上限</b>：<code>invalid</code></p>",
+            rating_line="<p><b>星级</b>：<code>4</code></p>",
+        ),
+        words,
+    )
+    if not any("结论受限" in e for e in invalid_errs):
+        problems.append("自检失败：invalid 上限输出星级未被拦截")
+
+    # 触发一票否决（前提不成立）仍输出适配度分档必须拦截
+    veto_errs, _ = scan_text(
+        _sample_report(
+            cap_line="- 置信度上限：moderate",
+            veto_line="- **前提不成立**：以下一票否决项已触发 → liquidation_line",
+            rating_line="- 稳健型：适配度 中",
+        ),
+        words,
+    )
+    if not any("结论受限" in e for e in veto_errs):
+        problems.append("自检失败：触发一票否决（前提不成立）仍输出适配度未被拦截")
+
+    # 缺少四段式判断必须拦截
+    no_four_errs, _ = scan_text(
+        _sample_report(four_part_block="- **核心假设**：经理能力圈稳定\n- **支持证据**：近 3 年业绩"),
+        words,
+    )
+    if not any("四段式判断" in e for e in no_four_errs):
+        problems.append("自检失败：缺少四段式判断段落未被拦截")
+
+    # 缺少反证引擎必选项必须拦截
+    no_da_errs, _ = scan_text(
+        _sample_report(counter_line="- 说明：已常规复核"),
+        words,
+    )
+    if not any("反证引擎" in e for e in no_da_errs):
+        problems.append("自检失败：缺少反证引擎必选项未被拦截")
+
+    # 缺少一票否决检查披露必须拦截
+    no_veto_errs, _ = scan_text(
+        _sample_report(veto_line="- 风险提示：关注市场波动"),
+        words,
+    )
+    if not any("一票否决" in e for e in no_veto_errs):
+        problems.append("自检失败：缺少一票否决披露未被拦截")
+
     return problems
 
 
