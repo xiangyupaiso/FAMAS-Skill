@@ -23,7 +23,6 @@ capability_hints:
   - macro_data
   - announcement_feed
   - news_announcements
-  - fee_data
 
 coverage:
   - fund_basic

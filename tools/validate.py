@@ -79,6 +79,18 @@ sem = parsed.get("data/semantic-fields.yaml") or {}
 contract = parsed.get("contracts/famas.contract.json") or {}
 caps = reg.get("capabilities", []) if isinstance(reg, dict) else []
 fields_def = sem.get("fields", {}) if isinstance(sem, dict) else {}
+vocab_def = sem.get("capability_vocabulary") if isinstance(sem, dict) else None
+if not isinstance(vocab_def, dict) or not vocab_def:
+    err("[引用] data/semantic-fields.yaml 缺少非空的 capability_vocabulary 受控词表")
+    vocab_def = {}
+else:
+    for hname, hmeta in vocab_def.items():
+        if not isinstance(hmeta, dict) or not str(hmeta.get("desc", "")).strip():
+            err(f"[引用] capability_vocabulary.{hname} 缺少有效的 desc 说明")
+local_only_hints = {
+    h for h, meta in vocab_def.items()
+    if isinstance(meta, dict) and meta.get("local_only") is True
+}
 blocks = contract.get("blocks", {}) if isinstance(contract, dict) else {}
 envelope_props = set((contract.get("envelope", {}) or {}).get("properties", {}))
 cap_ids = {c["id"] for c in caps}
@@ -107,11 +119,31 @@ for b in blocks:
     if b not in produced and b not in {"alert", "decision_log"}:
         warn(f"[引用] 契约块 {b} 不由任何能力产出")
 
+for fname, fmeta in fields_def.items():
+    if not isinstance(fmeta, dict):
+        continue
+    ph = fmeta.get("provider_hints")
+    if not isinstance(ph, list) or not ph:
+        err(f"[引用] 语义字段 {fname} 缺少非空 provider_hints")
+        continue
+    for h in ph:
+        if h not in vocab_def:
+            err(f"[引用] 语义字段 {fname} 的 provider_hints 包含未登记词 {h}")
+
 for p in sorted(glob.glob("data/providers/*.yaml")):
     d = parsed.get(rel(p)) or {}
     for f in d.get("coverage", []):
         if f not in fields_def:
             err(f"[引用] provider {rel(p)} 覆盖未定义字段 {f}")
+    ch = d.get("capability_hints")
+    if not isinstance(ch, list) or not ch:
+        err(f"[引用] provider {rel(p)} 缺少非空 capability_hints")
+    else:
+        for h in ch:
+            if h not in vocab_def:
+                err(f"[引用] provider {rel(p)} 的 capability_hints 包含未登记词 {h}")
+            elif h in local_only_hints:
+                err(f"[引用] provider {rel(p)} 的 capability_hints 不应声明仅本地提示词 {h}")
     if "runtime-discovered" not in str(d.get("tool_names", "")):
         warn(f"[引用] provider {rel(p)} 的 tool_names 未声明运行时探测")
 
@@ -254,8 +286,15 @@ assumption_driven = {
     f for f, meta in fields_def.items()
     if isinstance(meta, dict) and meta.get("source_type") == "assumption-driven"
 }
-for f in sorted(needed - covered - assumption_driven):
-    err(f"[覆盖] 语义字段 {f} 无任何 provider 声明覆盖，且未标 assumption-driven")
+local_only_fields = {
+    f for f, meta in fields_def.items()
+    if isinstance(meta, dict)
+    and isinstance(meta.get("provider_hints"), list)
+    and meta.get("provider_hints")
+    and all(h in local_only_hints for h in meta["provider_hints"])
+}
+for f in sorted(needed - covered - assumption_driven - local_only_fields):
+    err(f"[覆盖] 语义字段 {f} 无任何 provider 声明覆盖，且未标 assumption-driven 或 local_only")
 for f in sorted(assumption_driven):
     if "assumptions" not in Path("capabilities/cost_model.md").read_text(encoding="utf-8"):
         err(f"[覆盖] 假设驱动字段 {f} 缺少能力侧的 assumptions 处理说明")
@@ -309,11 +348,16 @@ if core_ver:
 else:
     err("[一致性] core/SKILL.md 未声明 version")
 
+all_provider_cap_hints: set[str] = set()
 for p in sorted(glob.glob("data/providers/*.yaml")):
     d = parsed.get(rel(p)) or {}
     if not isinstance(d, dict):
         continue
-    overlap = set(d.get("coverage", [])) & set(d.get("known_gaps", []))
+    cov_list = d.get("coverage", []) or []
+    ch_list = d.get("capability_hints", []) or []
+    ch_set = set(ch_list)
+    all_provider_cap_hints |= ch_set
+    overlap = set(cov_list) & set(d.get("known_gaps", []))
     if overlap:
         err(f"[一致性] provider {rel(p)} 的 coverage 与 known_gaps 冲突: {sorted(overlap)}")
     for k, v in (d.get("trust_by_source_type") or {}).items():
@@ -322,6 +366,32 @@ for p in sorted(glob.glob("data/providers/*.yaml")):
     for f in d.get("known_gaps", []):
         if f not in fields_def:
             err(f"[一致性] provider {rel(p)} 的 known_gaps 含未定义字段 {f}")
+    for f in cov_list:
+        if f not in fields_def or not isinstance(fields_def[f], dict):
+            continue
+        fh_set = set(fields_def[f].get("provider_hints") or [])
+        if fh_set and not (ch_set & fh_set):
+            err(f"[一致性] provider {rel(p)} 覆盖字段 {f} 与 capability_hints 交集为空（字段需要 {sorted(fh_set)}）")
+    for h in ch_list:
+        if h not in vocab_def:
+            continue
+        matched = [
+            f for f in cov_list
+            if f in fields_def and isinstance(fields_def[f], dict)
+            and h in (fields_def[f].get("provider_hints") or [])
+        ]
+        if not matched:
+            err(f"[一致性] provider {rel(p)} 的 capability_hints 含悬空提示 {h}（未命中任何已覆盖字段）")
+
+all_field_hints = {
+    h for meta in fields_def.values()
+    if isinstance(meta, dict)
+    for h in (meta.get("provider_hints") or [])
+}
+for h in sorted(all_field_hints - all_provider_cap_hints - local_only_hints):
+    err(f"[一致性] 语义字段提示词 {h} 未被任何 provider 声明且未标 local_only")
+for h in sorted(set(vocab_def) - all_field_hints):
+    warn(f"[一致性] capability_vocabulary 中的提示词 {h} 未被任何语义字段引用")
 
 rule_anchors = {
     "judgment/veto-rules.yaml": ["cross_document_recall", "benchmark_version_change"],

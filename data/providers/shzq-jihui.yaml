@@ -4,20 +4,20 @@ name: "上海证券 洞鉴·基汇 基金评价 MCP"
 trust: L2
 priority: 15
 status: "公开资料显示 2026 年已开放基金评价类 MCP 能力"
-note: "覆盖基金 / 经理 / 基金公司 / 组合等维度，是与 FAMAS 业务最对口的数据源；建议基金分析场景优先配置"
+note: "覆盖基金 / 经理 / 基金公司 / 组合等维度（含基金评级、基金公司与组合分析），是与 FAMAS 业务最对口的数据源；建议基金分析场景优先配置"
 
 auth:
   recommended: "按厂商文档在宿主客户端完成授权"
   token_location: "宿主客户端保管，本仓库不存放"
 
 capability_hints:
-  - fund_rating
   - fund_basic_data
   - fund_analytics
   - manager_data
-  - fund_company_data
-  - portfolio_analytics
   - fund_reports
+  - nav_series
+  - fee_data
+  - announcement_feed
 
 coverage:
   - fund_basic

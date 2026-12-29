@@ -24,7 +24,7 @@
 1 收集请求    汇总本次 DAG 所有能力的 requires，去重
 2 选源        按 provider.priority 与字段 trust_min 过滤；未连接/未授权/scope 不足的源剔除
 3 探测        对候选源调用 tools/list，取得本次会话真实可用的工具清单
-4 映射        按 capability_hints 与工具描述，生成 语义字段 -> 工具名 + 参数 的临时映射表
+4 映射        按受控词表（data/semantic-fields.yaml#capability_vocabulary）对齐的 provider_hints / capability_hints 与工具描述，生成 语义字段 -> 工具名 + 参数 的临时映射表
 5 取数        执行调用；口径归一（单位、复权、频率、报告期、份额类别、时区）
 6 质检        冲突检测、时效校验、provenance 注入 -> 输出事实块
 ```
@@ -115,10 +115,11 @@ method       计算方法与参数假设
 
 ## 七、新增数据源（换源不改工作流）
 
-1. 在 `data/providers/` 新增一个 YAML，声明 `id`、`auth`、`trust`、`priority`、`capability_hints`、`coverage`
-2. 在 `mcp.json` 模板里加一段占位配置，在 `SETUP.md` 补一节登录引导
-3. 首启自检（`data-quality/cross_source_verify` 轻量模式）确认字段覆盖
-4. **不需要改动任何工作流、能力单元、模板或合规文件**
+1. 在 `data/providers/` 新增一个 YAML，声明 `id`、`auth`、`trust`、`priority`、`capability_hints`、`coverage`；其中 `capability_hints` 必须取自 `data/semantic-fields.yaml` 的受控词表 `capability_vocabulary`，且需与 `coverage` 字段的 `provider_hints` 保持非空交集、不留悬空提示
+2. 运行 `python tools/validate.py --strict` 校验受控词表、覆盖交集与引用一致性
+3. 在 `mcp.json` 模板里加一段占位配置，在 `SETUP.md` 补一节登录引导
+4. 首启自检（`data-quality/cross_source_verify` 轻量模式）确认字段覆盖
+5. **不需要改动任何工作流、能力单元、模板或合规文件**
 
 ---
 
