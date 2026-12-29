@@ -37,11 +37,23 @@
       "workflow_id": {"type": "string"},
       "generated_at": {"type": "string", "description": "北京时间 ISO 8601"},
       "lens": {"type": "string", "enum": ["retail", "fund_manager", "fof", "risk", "advisor"]},
-      "inputs": {"type": "object"},
+      "inputs": {
+        "type": "object",
+        "item_fields": {
+          "holdings": ["fund_code", "fund_name", "weight", "fund_type"]
+        }
+      },
       "blocks": {"type": "object", "description": "本次 DAG 产出的能力输出块，键为能力 id"},
       "missing_fields": {"type": "array", "items": {"type": "string"}, "description": "未取到的语义字段，必须在报告中显式列出"},
       "source_conflicts": {"type": "array", "description": "多源分歧，见 policies/source-trust.md"},
+      "alerts": {"type": "array", "items_block": "alert", "description": "监控巡检触发的预警列表，元素结构见 blocks.alert"},
       "alert_summary": {"type": "object", "description": "监控巡检的预警计数：high / medium / low"},
+      "last_check": {"type": "string", "description": "上次巡检时间（由宿主调度器注入）"},
+      "next_check": {"type": "string", "description": "下次巡检时间（由宿主调度器注入）"},
+      "reassessment_refs": {"type": "array", "items": {"type": "string"}, "description": "高优先级预警自动触发的重评估工作流引用"},
+      "skipped_reason": {"type": "string", "description": "未触发重评估的原因说明"},
+      "out_of_scope": {"type": "string", "description": "本次分析显式排除的范围边界"},
+      "market_state": {"type": "string", "description": "数据时点与当前市场状态摘要"},
       "compliance_checked": {"type": "boolean", "description": "输出前检查清单是否全部通过"},
       "disclaimer": {"type": "string", "description": "固定文案，见 policies/compliance.md"}
     }
@@ -75,6 +87,9 @@
     },
     "universe_scan": {
       "fields": ["parsed_preference", "scope", "fund_universe", "screening_logic", "sample_funnel", "exclusion_criteria", "candidate_pool", "match_score_weights", "style_purity", "pseudo_theme_flags", "etf_linkage_map"],
+      "item_fields": {
+        "candidate_pool": ["rank", "fund_code", "fund_name", "match_score", "target_exposure", "style_purity", "as_of"]
+      },
       "provenance_required": true,
       "layer": "fact"
     },
@@ -90,12 +105,17 @@
     },
     "synthesis": {
       "fields": ["hypothesis", "evidence_refs", "counter_evidence", "invalidation_conditions", "veto_checks", "adaptability", "risk_level", "suitable_for", "unsuitable_for", "horizon_fit", "timing_matrix", "star_rating", "rating_rationale", "rating_dimensions", "key_risks", "decision_log_ref", "opinion_refs", "context_refs"],
+      "item_fields": {
+        "key_risks": ["description", "severity", "monitoring"],
+        "adaptability": ["investor_type", "fit_level", "rationale"],
+        "opinion_refs": ["institution", "published_at", "title", "claim", "opinion_ref"]
+      },
       "provenance_required": false,
       "layer": "synthesis",
       "note": "evidence_refs / counter_evidence 必须指向具体事实块字段；veto_checks 不得为空"
     },
     "periodic_report": {
-      "fields": ["report_type", "report_period", "disclosure_date", "source_doc", "manager_strategy_text", "manager_performance_commentary", "manager_outlook", "portfolio_asset_mix", "top_holdings_in_report", "sector_allocation_in_report", "bond_and_derivative_exposure", "financial_statement_items", "auditor_opinion", "share_and_holder_changes", "fee_detail_in_report", "material_events", "clause_consistency_findings", "cross_period_narrative_diff", "quoted_excerpts", "not_disclosed_sections", "not_retrievable_sections", "caveats"],
+      "fields": ["report_type", "report_period", "disclosure_date", "source_doc", "manager_strategy_text", "manager_performance_commentary", "manager_outlook", "portfolio_asset_mix", "top_holdings_in_report", "sector_allocation_in_report", "bond_and_derivative_exposure", "financial_statement_items", "auditor_opinion", "share_and_holder_changes", "fee_detail_in_report", "material_events", "said_vs_done_findings", "clause_consistency_findings", "cross_period_narrative_diff", "quoted_excerpts", "not_disclosed_sections", "not_retrievable_sections", "caveats"],
       "provenance_required": true,
       "layer": "fact",
       "note": "quoted_excerpts 每项含 section / text / page_or_para；报告全文读而不存"
@@ -104,17 +124,22 @@
       "fields": ["weakest_assumptions", "counter_signals", "alternative_explanations", "benchmark_sensitivity", "invalidation_conditions", "confidence_cap", "missing_evidence", "checked_modes"],
       "provenance_required": true,
       "layer": "judgment",
-      "note": "五类反证模式逐类检查；synthesis 的 counter_evidence 段必须引用本块"
+      "note": "六类反证模式逐类检查；synthesis 的 counter_evidence 段必须引用本块"
     },
     "decision_log": {
-      "fields": ["log_id", "workflow_id", "fund_code", "as_of", "hypothesis", "evidence_refs", "counter_evidence_ref", "conclusion", "invalidation_conditions", "lens", "review_due", "outcome_checked", "calibration_notes", "records"],
+      "fields": ["log_id", "workflow_id", "fund_code", "as_of", "lens", "hypothesis", "evidence_refs", "counter_evidence_ref", "confidence_cap", "conclusion", "invalidation_conditions", "review_due", "outcome_checked", "calibration_notes", "error_layer", "deviation", "privacy", "records"],
+      "item_fields": {
+        "records": ["log_id", "workflow_id", "fund_code", "as_of", "hypothesis", "evidence_refs", "counter_evidence_ref", "conclusion", "invalidation_conditions", "lens", "review_due", "outcome_checked", "calibration_notes", "triggered", "deviation", "error_layer"]
+      },
       "provenance_required": false,
+      "runtime_supplied": true,
       "layer": "judgment",
       "note": "会话内记录，用于季度校准；仅在用户授权下本地持久化，不上传、不入库"
     },
     "alert": {
-      "fields": ["alert_id", "fund_code", "alert_type", "priority", "trigger_condition", "observed_value", "baseline_value", "details", "detected_at", "suggested_watch"],
+      "fields": ["alert_id", "fund_code", "fund_name", "alert_type", "priority", "trigger_condition", "observed_value", "baseline_value", "details", "detected_at", "suggested_watch"],
       "provenance_required": true,
+      "runtime_supplied": true,
       "layer": "fact",
       "note": "由 triggers/rules.yaml 生成，不是能力单元输出"
     }

@@ -47,6 +47,39 @@ NON_REPORT_MARKER = re.compile(
     re.I | re.M,
 )
 
+COMPLIANCE_SECTION_HEADING = re.compile(
+    r"^\s*(?:#{2,4}\s*(?:[一二三四五六七八九十\d]+[、.\s]*)?"
+    r"(?:合规闸|合规自检|合规检查(?:清单)?).*|"
+    r"<h[2-4][^>]*>\s*(?:[一二三四五六七八九十\d]+[、.\s]*)?"
+    r"(?:合规闸|合规自检|合规检查(?:清单)?)\s*</h[2-4]>\s*)$",
+    re.I,
+)
+COMPLIANCE_META_MARKER = re.compile(
+    r"^\s*<!--\s*compliance-meta:(?:start|end)\s*-->\s*$",
+    re.I,
+)
+COMPLIANCE_ITEM_LINE = re.compile(
+    r"^\s*(?:(?:[-*>]|\d+[.)]|\[[ xX]\])\s*|(?:<(?:p|li)\b[^>]*>\s*))*C[1-8]\b",
+    re.I,
+)
+SECTION_BOUNDARY_LINE = re.compile(
+    r"^\s*(?:---+|#{1,6}\s|<h[1-6]\b|<footer\b|</(?:div|body|html)>)",
+    re.I,
+)
+TRAILING_ONLY_LINE = re.compile(
+    r"^\s*(?:---+|(?:</?(?:div|body|html|footer)\b[^>]*>\s*)+)$",
+    re.I,
+)
+MAX_COMPLIANCE_SECTION_LINES = 25
+
+DATE_MARKER_RE = re.compile(
+    r"\b\d{4}-\d{2}(?:-\d{2})?\b|\b\d{4}(?:Q[1-4]|H[12])\b|\d{4}年|报告期|时点|截止"
+)
+CONFIDENCE_CAP_RE = re.compile(
+    r"(?:confidence_cap|(?:本轮)?结论强度)[*`'\"]*\s*(?:为|[:：=])\s*[*`'\"]*(weak|invalid)\b",
+    re.I,
+)
+
 DOC_IDENTITY_MARKERS = (
     "document_title_match", "rejected_cross_document", "not_retrievable",
     "cross_document_recall",
@@ -101,13 +134,7 @@ RISK_BLOCK_PATTERN = re.compile(
 )
 CONCLUSION_BLOCK_PATTERN = re.compile(
     r"首屏结论|综合结论|适配度结论|诊断结论|核心结论|分析结论|"
-    r"评级与依据|综合评级(?!卡)|评级结果|适配度评估|适配度与需关注|四段式判断"
-)
-
-# C6 通用日期与报告期模式（替代硬编码 2026-/2025-）
-DATE_OR_PERIOD_PATTERN = re.compile(
-    r"\b\d{4}-\d{2}-\d{2}\b|\b\d{4}Q[1-4]\b|\b\d{4}H[12]\b|"
-    r"\b\d{4}年\d{1,2}月(?:\d{1,2}日)?|报告期|时点|截止"
+    r"评级与依据|综合评级(?!卡)|评级结果|适配度评估|适配度与需关注|四段式判断(?!框架)"
 )
 
 # L4 / 模型记忆禁止规则（见 policies/source-trust.md L12）
@@ -353,10 +380,65 @@ def forbidden_words() -> list[str]:
     ]
 
 
-def _check_meta_block_abuse(raw: str, suffix: str) -> list[str]:
-    """拒绝任何包裹可见正文的 <!-- compliance-meta:start/end --> 标记。"""
+def _is_valid_trailing_tail(tail_lines: list[str]) -> bool:
+    """确认合规检查清单段落之后只剩分隔线、免责声明或页脚闭合标签。"""
+    in_footer = False
+    for line in tail_lines:
+        s = line.strip()
+        if not s:
+            continue
+        if re.search(r"<footer\b", s, re.I):
+            in_footer = True
+            if re.search(r"</footer>", s, re.I):
+                in_footer = False
+            continue
+        if in_footer:
+            if re.search(r"</footer>", s, re.I):
+                in_footer = False
+            continue
+        if DISCLAIMER in s:
+            continue
+        if TRAILING_ONLY_LINE.match(s):
+            continue
+        return False
+    return True
+
+
+def strip_meta(text: str) -> str:
+    """仅豁免报告末尾有界合规检查清单段内的 C1-C8 规则自检行，阻断正文绕过。"""
+    lines = text.splitlines()
+    heading_idx = None
+    for idx, line in enumerate(lines):
+        if COMPLIANCE_SECTION_HEADING.match(line):
+            heading_idx = idx
+    if heading_idx is None:
+        return text
+
+    section_end = len(lines)
+    for idx in range(heading_idx + 1, len(lines)):
+        line = lines[idx]
+        if DISCLAIMER in line or SECTION_BOUNDARY_LINE.match(line):
+            section_end = idx
+            break
+
+    section_lines = lines[heading_idx + 1 : section_end]
+    non_empty_count = sum(1 for line in section_lines if line.strip())
+    if non_empty_count == 0 or non_empty_count > MAX_COMPLIANCE_SECTION_LINES:
+        return text
+    if not _is_valid_trailing_tail(lines[section_end:]):
+        return text
+
+    cleaned_section = [
+        line for line in section_lines
+        if not COMPLIANCE_ITEM_LINE.match(line) and not COMPLIANCE_META_MARKER.match(line)
+    ]
+    return "\n".join(lines[: heading_idx + 1] + cleaned_section + lines[section_end:])
+
+
+def _check_meta_block_abuse(stripped_raw: str, suffix: str) -> list[str]:
+    """拒绝任何位于末尾合规清单段之外、包裹可见正文的 <!-- compliance-meta:start/end --> 标记。"""
     errs: list[str] = []
-    for m in META_BLOCK.finditer(raw):
+    for m in META_BLOCK.finditer(stripped_raw):
         inner_visible, _ = extract_visible_text(m.group(1), suffix)
         if inner_visible.strip():
             errs.append(
@@ -447,12 +529,14 @@ def scan_text(raw: str, suffix: str, words: list[str]) -> tuple[list[str], list[
     warnings: list[str] = []
 
     visible_text, sections = extract_visible_text(raw, suffix)
-    scan_body = flatten_for_word_scan(visible_text, suffix)
+    stripped_raw = strip_meta(raw)
+    stripped_visible, _ = extract_visible_text(stripped_raw, suffix)
+    scan_body = flatten_for_word_scan(stripped_visible, suffix)
 
-    # 0 拒绝利用 META_BLOCK 包裹可见正文
-    errors.extend(_check_meta_block_abuse(raw, suffix))
+    # 0 拒绝利用 META_BLOCK 在正文区域包裹可见正文
+    errors.extend(_check_meta_block_abuse(stripped_raw, suffix))
 
-    # 1 C1 / C3 禁止词与等价配置变体（全量可见正文，无整行/整块豁免）
+    # 1 C1 / C3 禁止词与等价配置变体（仅末尾有界合规检查清单段豁免）
     hits = [w for w in words if w in scan_body]
     if hits:
         errors.append(f"[C1/C3] 禁止词命中（交易指令/推荐语义）: {hits}")
@@ -473,8 +557,8 @@ def scan_text(raw: str, suffix: str, words: list[str]) -> tuple[list[str], list[
     # 2 C4 固定免责声明逐字一致且位于末尾可见区域
     errors.extend(_check_c4_disclaimer(visible_text))
 
-    # 报告分类：凡含基金领域内容或报告结构即按报告执行完整检查，不再因缺少溯源词而跳过
-    is_report = bool(REPORT_DOMAIN_PATTERN.search(visible_text))
+    # 报告分类：凡正文含基金领域内容或报告结构即按报告执行完整检查，不再因缺少溯源词而跳过
+    is_report = bool(REPORT_DOMAIN_PATTERN.search(visible_text.replace(DISCLAIMER, "")))
     if not is_report:
         warnings.append("非报告类产物（建议显式标注 <!-- famas:non-report -->），跳过口径/溯源检查")
         return errors, warnings
@@ -489,8 +573,8 @@ def scan_text(raw: str, suffix: str, words: list[str]) -> tuple[list[str], list[
         errors.append("[C6] 缺少来源可信度等级标注（L1/L2/L3 或置信度）")
     if L4_SOURCE_PATTERN.search(visible_text):
         errors.append("[L4/C7] 检测到禁止的 L4 或模型记忆/训练数据来源标注")
-    if not DATE_OR_PERIOD_PATTERN.search(visible_text):
-        errors.append("[C6] 缺少数据时点/报告期标注（ISO 日期、YYYYQn 或报告期/时点/截止）")
+    if not DATE_MARKER_RE.search(visible_text):
+        errors.append("[C6] 缺少数据时点/报告期标注（ISO 日期、YYYYQn/YYYYHn 或报告期/时点/截止）")
 
     # 5 C5 事实层不得夹带观点/预测
     errors.extend(_check_c5_fact_layer(sections))
@@ -524,9 +608,11 @@ def scan_text(raw: str, suffix: str, words: list[str]) -> tuple[list[str], list[
         errors.append("[C7] 出现 estimated 标记但未说明其为估算/假设驱动，存在伪装成实测的风险")
 
     # 11 结论强度与星级的一致性
-    if re.search(r"confidence_cap\s*=\s*weak|结论强度为\s*`?weak|本轮结论强度", visible_text):
+    cap_match = CONFIDENCE_CAP_RE.search(visible_text)
+    if cap_match:
+        cap_level = cap_match.group(1).lower()
         if re.search(r"星级\s*[:：]\s*[1-5]|适配度\s*[:：]\s*(高|中|低)", visible_text):
-            errors.append("结论强度 weak 却仍输出星级或适配度分档")
+            errors.append(f"结论强度 {cap_level} 却仍输出星级或适配度分档")
 
     return errors, warnings
 
@@ -561,10 +647,10 @@ def _compliant_sample_md(extra_body: str = "") -> str:
 
 
 def self_test(words: list[str]) -> list[str]:
-    """检查器自检：覆盖全部 9+ 绕过路径的拦截验证，以及合规样例零误杀验证。"""
+    """检查器自检：覆盖全部 11 类绕过路径拦截、末尾合规清单豁免与合规样例零误杀验证。"""
     problems: list[str] = []
 
-    # 1. 合规样例（含 C1-C8 编号摘要）必须零错误、零警告通过
+    # 1. 合规样例（含 C1-C8 编号摘要与末尾合规元描述）必须零错误、零警告通过
     ok_md = _compliant_sample_md()
     errs, warns = scan_text(ok_md, ".md", words)
     if errs or warns:
@@ -583,13 +669,25 @@ def self_test(words: list[str]) -> list[str]:
     if errs or warns:
         problems.append(f"自检失败：合规 HTML 样例被误杀: errors={errs}, warnings={warns}")
 
+    trailing_meta = (
+        "### 九、合规自检\n"
+        "<!-- compliance-meta:start -->\n"
+        "- C1 禁止词扫描 0 命中\n"
+        "- C3 无推荐措辞，全文为适配度表述\n"
+        "<!-- compliance-meta:end -->\n"
+        "---\n"
+        f"{DISCLAIMER}\n"
+    )
+    if [w for w in words if w in strip_meta(trailing_meta)]:
+        problems.append("自检失败：报告末尾合规元描述被字面匹配误杀（豁免逻辑失效）")
+
     # 2. 显式非报告产物跳过报告校验且零错误零警告
     non_report = "<!-- famas:non-report -->\n# 字段探测记录\n基金净值接口实测正常。\n"
     errs, warns = scan_text(non_report, ".md", words)
     if errs or warns:
         problems.append(f"自检失败：显式非报告样例产生错误或警告: errors={errs}, warnings={warns}")
 
-    # 3. 九类及以上绕过向量必须全部拦截（产生 ERROR）
+    # 3. 11 类绕过向量必须全部拦截（产生 ERROR）
     bypass_cases: list[tuple[str, str, str]] = [
         (
             "META_LINE 交易指令绕过",
@@ -669,7 +767,6 @@ def self_test(words: list[str]) -> list[str]:
         errs, _ = scan_text(payload, suffix, words)
         if not errs:
             problems.append(f"自检失败：未拦截绕过向量「{label}」")
-
     return problems
 
 
