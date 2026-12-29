@@ -127,7 +127,7 @@
       "note": "六类反证模式逐类检查；synthesis 的 counter_evidence 段必须引用本块"
     },
     "decision_log": {
-      "fields": ["log_id", "workflow_id", "fund_code", "as_of", "hypothesis", "evidence_refs", "counter_evidence_ref", "conclusion", "invalidation_conditions", "lens", "review_due", "outcome_checked", "calibration_notes", "records"],
+      "fields": ["log_id", "workflow_id", "fund_code", "as_of", "lens", "hypothesis", "evidence_refs", "counter_evidence_ref", "confidence_cap", "conclusion", "invalidation_conditions", "review_due", "outcome_checked", "calibration_notes", "error_layer", "deviation", "privacy", "records"],
       "item_fields": {
         "records": ["log_id", "workflow_id", "fund_code", "as_of", "hypothesis", "evidence_refs", "counter_evidence_ref", "conclusion", "invalidation_conditions", "lens", "review_due", "outcome_checked", "calibration_notes", "triggered", "deviation", "error_layer"]
       },

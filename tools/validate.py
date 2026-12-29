@@ -1061,6 +1061,58 @@ else:
             for param in sorted((router_unconditional & yaml_all) - yaml_required):
                 err(f"[一致性] core/router.md 中工作流 {wid} 将可选参数 {param} 标为必填")
 
+veto_doc = parsed.get("judgment/veto-rules.yaml") or {}
+vetoes = veto_doc.get("vetoes", []) if isinstance(veto_doc, dict) else []
+syn_txt = Path("capabilities/synthesis.md").read_text(encoding="utf-8")
+for v in vetoes:
+    if not isinstance(v, dict):
+        continue
+    vid = v.get("id", "<unknown>")
+    fpath = str(v.get("field", ""))
+    parts = fpath.split(".")
+    valid_field = False
+    if len(parts) == 2:
+        blk, fld = parts
+        if blk == "envelope":
+            valid_field = fld in envelope_props
+        elif blk in blocks:
+            valid_field = fld in blocks[blk].get("fields", [])
+    if not valid_field:
+        err(f"[一致性] veto-rules.yaml 规则 {vid} 的 field '{fpath}' 不在 contracts/famas.contract.json 中")
+    if vid and vid not in syn_txt:
+        err(f"[一致性] veto-rules.yaml 规则 {vid} 未在 capabilities/synthesis.md 中列出")
+
+dl_contract = set((blocks.get("decision_log") or {}).get("fields", []))
+dl_schema_doc = parsed.get("judgment/decision-log.schema.json") or {}
+dl_schema = set(((dl_schema_doc.get("properties") or {}) if isinstance(dl_schema_doc, dict) else {}).keys())
+if dl_contract != dl_schema:
+    only_c = sorted(dl_contract - dl_schema)
+    only_s = sorted(dl_schema - dl_contract)
+    err(f"[一致性] decision_log 字段不一致: 仅在 contract={only_c}，仅在 decision-log.schema.json={only_s}")
+
+five_mode_re = re.compile(
+    r"五类(?:反证|模式|均无)|5\s*类(?:反证|模式)|check_all_five_modes|five[- ]modes?",
+    re.I,
+)
+active_mode_docs = sorted(
+    {
+        "contracts/famas.contract.json",
+        "core/capability-registry.yaml",
+        "core/SKILL.md",
+        "MIGRATION.md",
+        *glob.glob("judgment/*.md"),
+        *glob.glob("capabilities/*.md"),
+        *glob.glob("workflows/**/*.yaml", recursive=True),
+    }
+)
+for p in active_mode_docs:
+    if not Path(p).exists():
+        continue
+    ptxt = Path(p).read_text(encoding="utf-8")
+    m_five = five_mode_re.search(ptxt)
+    if m_five:
+        err(f"[一致性] {rel(p)} 仍包含五类反证表述 '{m_five.group(0)}'（应为六类模式）")
+
 # ---------- 9 单一入口（平台无关） ----------
 root_skill = Path("SKILL.md")
 if not root_skill.exists():
