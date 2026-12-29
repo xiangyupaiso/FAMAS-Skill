@@ -13,7 +13,7 @@ v2.0 只把定期报告当作 `holdings` 的来源，缺了「读报告」这一
 
 ## 语义字段
 
-`periodic_report_full` `manager_commentary` `portfolio_report` `financial_statements` `auditor_opinion` `report_holder_changes` `material_events` `report_fee_detail` `prospectus_terms` `narrative_history` `fund_announcements`
+`periodic_report_full` `manager_commentary` `portfolio_report` `financial_statements` `auditor_opinion` `report_holder_changes` `material_events` `report_fee_detail` `prospectus_terms` `narrative_history` `fund_announcements` `holdings` `fee_schedule`
 
 ## 按报告类型的阅读清单
 

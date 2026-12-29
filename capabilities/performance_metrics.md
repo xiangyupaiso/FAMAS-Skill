@@ -8,7 +8,8 @@
 
 ## 语义字段
 
-`fund_nav_history` `index_quotes` `holdings` `benchmark` `turnover_history`
+- 必填（`requires`）：`fund_nav_history` `index_quotes` `holdings` `benchmark` `turnover_history`
+- 可选（`optional_requires`）：`fund_nav` `peer_nav`（用于最新交易日净值快照补充及同类分位与相关性计算）
 
 ## 计算口径（必须写明方法与窗口）
 

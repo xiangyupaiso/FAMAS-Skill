@@ -29,10 +29,10 @@
 
 | 否决项 | 触发来源 |
 |---|---|
-| 规模跌破清盘线阈值（<2 亿） | `cost_model.scale_assessment` |
+| 规模跌破清盘线阈值（<2 亿） | `cost_model.liquidation_line_flag` |
 | 基金经理离任 / 共管关系重大变化 | `people.roster_changes` |
 | 风格漂移超出历史中枢（默认 1σ） | `performance_metrics.style_drift_distance` |
-| 规模突破策略容量阈值（>100 亿） | `cost_model.scale_assessment` |
+| 规模突破策略容量阈值（>100 亿） | `cost_model.capacity_flag` |
 | 关键字段大面积缺失 | `envelope.missing_fields` |
 | 多源数据存在未解释分歧 | `envelope.source_conflicts` |
 | 报告观测值落在合同约束之外 | `periodic_report.clause_consistency_findings`（只标需关注，不下法律判断） |

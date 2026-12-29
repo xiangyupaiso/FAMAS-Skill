@@ -8,7 +8,8 @@
 
 ## 语义字段
 
-`macro_rates` `macro_fx` `style_index` `policy_text` `research_reports`
+- 必填（`requires`）：`macro_rates` `macro_fx` `style_index` `policy_text` `research_reports`
+- 可选（`optional_requires`）：`assumption_tables`（用于研报关键假设表历史版本回溯）
 
 ## 整理口径
 

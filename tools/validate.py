@@ -10,10 +10,10 @@ FAMAS v2.0 一致性校验器
 
 覆盖 9 组检查：
   1 语法        所有 YAML / JSON 可解析
-  2 引用        能力注册 → 契约块 / 语义字段 / 能力文件；provider coverage
+  2 引用        能力注册 → 契约块 / 语义字段（含 optional_requires 与孤立字段检查）/ 能力文件；provider coverage；veto-rules 契约路径
   3 模板        模板占位符 → 契约字段；envelope 引用 → 契约/工作流 inputs
   4 编排        include 展开（含 synthesis 抑制）、环检测、判断层顺序、render 存在
-  5 覆盖        能力所需语义字段的 provider 覆盖（assumption-driven 允许豁免）
+  5 覆盖        能力所需语义字段的 provider 覆盖（assumption-driven / user-input 允许豁免）
   6 文档        markdown 相对链接、固定免责声明、版本号一致性
   7 合规闸      禁止词表能拦截越界样例且不误杀合规样例
   8 一致性补强  工作流版本、provider 声明自洽、规则锚点、输出闸语法、覆盖表统计
@@ -93,8 +93,15 @@ DISCLAIMER = (
 
 # ---------- 2 引用 ----------
 produced = set()
+referenced_fields: set[str] = set()
 for c in caps:
-    for f in c.get("requires", []):
+    req = c.get("requires", []) or []
+    opt_req = c.get("optional_requires", []) or []
+    overlap = set(req) & set(opt_req)
+    if overlap:
+        err(f"[引用] 能力 {c['id']} 的 requires 与 optional_requires 重复声明字段: {sorted(overlap)}")
+    for f in (*req, *opt_req):
+        referenced_fields.add(f)
         if f not in fields_def:
             err(f"[引用] 能力 {c['id']} 引用了未定义语义字段 {f}")
     for o in c.get("outputs", []):
@@ -103,9 +110,28 @@ for c in caps:
             err(f"[引用] 能力 {c['id']} 的输出 {o} 没有契约块")
     if not Path(c.get("file", "")).exists():
         err(f"[引用] 能力 {c['id']} 的文件不存在: {c.get('file')}")
+for f in sorted(set(fields_def) - referenced_fields):
+    err(f"[引用] 语义字段 {f} 未被任何能力的 requires 或 optional_requires 引用（孤立字段）")
 for b in blocks:
     if b not in produced and b not in {"alert", "decision_log"}:
         warn(f"[引用] 契约块 {b} 不由任何能力产出")
+
+veto_doc = parsed.get("judgment/veto-rules.yaml") or {}
+for v in (veto_doc.get("vetoes") or []) if isinstance(veto_doc, dict) else []:
+    vid = v.get("id", "<unknown>")
+    fpath = v.get("field", "")
+    parts = fpath.split(".") if isinstance(fpath, str) else []
+    if len(parts) != 2 or not all(parts):
+        err(f"[引用] veto-rules.yaml 规则 {vid} 的 field 路径格式非法（须为 block.field 或 envelope.prop）: {fpath}")
+        continue
+    blk, fld = parts
+    if blk == "envelope":
+        if fld not in envelope_props:
+            err(f"[引用] veto-rules.yaml 规则 {vid} 引用了不存在的契约字段 {fpath}")
+    elif blk not in blocks:
+        err(f"[引用] veto-rules.yaml 规则 {vid} 引用了不存在的契约块 {blk} ({fpath})")
+    elif fld not in blocks[blk].get("fields", []):
+        err(f"[引用] veto-rules.yaml 规则 {vid} 引用了契约块 {blk} 中不存在的字段 {fld} ({fpath})")
 
 for p in sorted(glob.glob("data/providers/*.yaml")):
     d = parsed.get(rel(p)) or {}
@@ -249,13 +275,21 @@ for wid, d in workflows.items():
 covered: set[str] = set()
 for p in glob.glob("data/providers/*.yaml"):
     covered |= set((parsed.get(rel(p)) or {}).get("coverage", []))
-needed = {f for c in caps for f in c.get("requires", [])}
+needed = {
+    f
+    for c in caps
+    for f in (*(c.get("requires", []) or []), *(c.get("optional_requires", []) or []))
+}
 assumption_driven = {
     f for f, meta in fields_def.items()
     if isinstance(meta, dict) and meta.get("source_type") == "assumption-driven"
 }
-for f in sorted(needed - covered - assumption_driven):
-    err(f"[覆盖] 语义字段 {f} 无任何 provider 声明覆盖，且未标 assumption-driven")
+user_input = {
+    f for f, meta in fields_def.items()
+    if isinstance(meta, dict) and meta.get("source_type") == "user-input"
+}
+for f in sorted(needed - covered - assumption_driven - user_input):
+    err(f"[覆盖] 语义字段 {f} 无任何 provider 声明覆盖，且未标 assumption-driven / user-input")
 for f in sorted(assumption_driven):
     if "assumptions" not in Path("capabilities/cost_model.md").read_text(encoding="utf-8"):
         err(f"[覆盖] 假设驱动字段 {f} 缺少能力侧的 assumptions 处理说明")
