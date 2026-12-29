@@ -25,9 +25,9 @@
 7. **noop 合法**：`branch.default: noop` 与条件为假时的跳过都是合法空操作，不触发能力校验，但必须在报告中记录「已跳过 + 原因」。
 8. **轻量模式**：`data-quality/cross_source_verify` 在 `fields` 为空时进入首启自检模式，跳过全部取数步骤，只做数据源探测、字段覆盖与映射冲突报告（见 `SETUP.md` 第 5 节）。
 9. **判断层顺序**：`devils_advocate` 必须在 `synthesis` 之前，且 `synthesis` 的 `counter_evidence` 段只能引用其输出；纯计算型工作流可只走事实层。判断层规则见 `judgment/framework.md`。
-10. **include 的 synthesis 抑制**：内联展开被调用工作流时，其 `synthesis` 与 `render` 步骤**自动跳过**，只保留事实层与判断层步骤；由最外层 DAG 唯一的 `synthesis` 统一收口。因此任意展开后的 DAG **至多含一个 `synthesis`**，且它必须是最后一个业务步骤。被跳过的事实块仍完整进入 `$steps` 供最外层消费。
+10. **include 的判断层抑制**：内联展开被调用工作流时，其 `devils_advocate`、`synthesis` 与 `render` 步骤**自动跳过**，只保留事实层步骤；由最外层 DAG 在汇合全部上游事实块后执行一次唯一的 `devils_advocate`，再由唯一的 `synthesis` 统一收口。因此任意展开后的 DAG **至多含一个 `devils_advocate` 与一个 `synthesis`**，且 `synthesis` 必须是最后一个业务步骤。被跳过的事实块仍完整进入 `$steps` 供最外层消费。
 
-> 这条规则是编排 dry-run 验证发现的：`core/d_monitor`、`lifecycle/periodic_review`、`events/alert_reassessment` 三条链路原本都通过 `include` 引入含 `synthesis` 的子工作流，展开后会出现两个综合层，违反"唯一允许输出观点的能力"。抑制规则保证闭环链路复用事实块而不重复下结论。
+> 这条规则是编排 dry-run 验证发现的：`core/d_monitor`、`lifecycle/periodic_review`、`events/alert_reassessment` 三条链路都通过 `include` 引入含判断层的子工作流，并在其后追加 `relative_compare` 等步骤。同时抑制子工作流的 `devils_advocate` 与 `synthesis`，既避免重复下结论，也避免在事实块尚未齐备时局部重复跑反证。
 
 ## 三、临时拼装（自由组合的关键）
 

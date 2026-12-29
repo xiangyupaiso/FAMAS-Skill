@@ -29,6 +29,8 @@ steps:
       as: perf_metrics
   - use: relative_compare
     with: {fund_codes: "[$inputs.held_fund, $inputs.candidate_fund]", dimensions: "auto"}
+  - use: devils_advocate
+    with: {upstream_blocks: "$steps"}
   - use: synthesis
     with: {lens: "$inputs.lens", upstream_blocks: "$steps"}
 render: decision_memo

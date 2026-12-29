@@ -16,6 +16,8 @@ steps:
   - include:
       workflow: core/c_portfolio
       with: {holdings: "$inputs.holdings", lens: "retail"}
+  - use: devils_advocate
+    with: {upstream_blocks: "$steps"}
   - use: synthesis
     with: {lens: "retail", baseline_report_ref: "$inputs.baseline_report_ref", upstream_blocks: "$steps"}
 render: portfolio_diagnosis
