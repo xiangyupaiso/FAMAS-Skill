@@ -12,7 +12,7 @@ FAMAS v2.0 一致性校验器
   1 语法        所有 YAML / JSON 可解析
   2 引用        能力注册 → 契约块 / 语义字段 / 能力文件；provider coverage
   3 模板        模板占位符 → 契约字段；envelope 引用 → 契约/工作流 inputs
-  4 编排        include 展开（含 synthesis 抑制）、环检测、判断层顺序、render 存在
+  4 编排        include 展开（含 synthesis / devils_advocate 抑制）、环检测、判断层顺序、render 存在
   5 覆盖        能力所需语义字段的 provider 覆盖（assumption-driven 允许豁免）
   6 文档        markdown 相对链接、固定免责声明、版本号一致性
   7 合规闸      禁止词表能拦截越界样例且不误杀合规样例
@@ -216,19 +216,37 @@ def expand(wid: str, stack: tuple[str, ...]) -> list[dict]:
                 seq.extend(expand(target, stack + (wid,)))
         if "include" not in s:
             seq.append(s)
-    # 被 include 的子工作流：抑制 synthesis，只保留事实/判断层步骤
+    # 被 include 的子工作流：抑制 synthesis 与 devils_advocate，只保留事实层步骤
     if stack:
-        seq = [s for s in seq if s.get("use") != "synthesis"]
+        seq = [
+            s for s in seq
+            if s.get("use") not in {"synthesis", "devils_advocate"}
+        ]
     return seq
 
 
+def unconditional_indices(steps: list, cap_id: str) -> list[int]:
+    return [
+        i for i, s in enumerate(steps)
+        if isinstance(s, dict) and s.get("use") == cap_id
+    ]
+
+
+def step_indices_containing(steps: list, cap_id: str) -> list[int]:
+    return [
+        i for i, s in enumerate(steps)
+        if isinstance(s, dict) and cap_id in collect_uses(s)
+    ]
+
+
 for wid, d in workflows.items():
-    for t in includes(d.get("steps", [])):
+    steps = d.get("steps", [])
+    for t in includes(steps):
         if t not in workflows:
             err(f"[编排] {wid} include 目标不存在: {t}")
     if d.get("render") not in templates:
         err(f"[编排] {wid} 的 render 模板不存在: {d.get('render')}")
-    uses = [u for u in collect_uses(d.get("steps", [])) if u != "noop"]
+    uses = [u for u in collect_uses(steps) if u != "noop"]
     for u in uses:
         if u not in cap_ids:
             err(f"[编排] {wid} 引用未登记能力: {u}")
@@ -237,13 +255,31 @@ for wid, d in workflows.items():
     if "devils_advocate" in uses and "synthesis" in uses:
         if uses.index("devils_advocate") > uses.index("synthesis"):
             err(f"[编排] {wid} 的 devils_advocate 排在 synthesis 之后")
+    if "synthesis" in uses:
+        uncond_da = unconditional_indices(steps, "devils_advocate")
+        syn_steps = step_indices_containing(steps, "synthesis")
+        if not uncond_da:
+            if "devils_advocate" not in uses:
+                err(f"[编排] {wid} 调用了 synthesis 但缺少前置的无条件 devils_advocate 步骤")
+            else:
+                err(f"[编排] {wid} 的 devils_advocate 必须作为 synthesis 之前的无条件顶层步骤，不能仅置于 conditional/branch/parallel/loop 中")
+        elif syn_steps and not any(i < syn_steps[0] for i in uncond_da):
+            err(f"[编排] {wid} 在 synthesis 之前缺少无条件顶层 devils_advocate 步骤")
     expanded = expand(wid, ())
     exp_uses = [u for u in collect_uses(expanded) if u != "noop"]
     n_syn = exp_uses.count("synthesis")
+    n_da = exp_uses.count("devils_advocate")
     if n_syn > 1:
         err(f"[编排] {wid} 展开后含 {n_syn} 个 synthesis（include 抑制规则失效）")
     if n_syn == 1 and exp_uses[-1] != "synthesis":
         err(f"[编排] {wid} 展开后 synthesis 不是最后一步")
+    if n_da > 1:
+        err(f"[编排] {wid} 展开后含 {n_da} 个 devils_advocate（include 抑制规则失效）")
+    if n_syn >= 1:
+        exp_uncond_da = unconditional_indices(expanded, "devils_advocate")
+        exp_syn_steps = step_indices_containing(expanded, "synthesis")
+        if not exp_uncond_da or (exp_syn_steps and not any(i < exp_syn_steps[0] for i in exp_uncond_da)):
+            err(f"[编排] {wid} 展开后在 synthesis 之前缺少无条件顶层 devils_advocate 步骤")
 
 # ---------- 5 字段覆盖 ----------
 covered: set[str] = set()

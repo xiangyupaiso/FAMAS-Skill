@@ -27,6 +27,8 @@ steps:
         - when: "$runtime.high_priority_alerts_count > 0"
           include: {workflow: "events/alert_reassessment", with: {alert_id: "$runtime.first_high_alert_id"}}
       default: noop
+  - use: devils_advocate
+    with: {upstream_blocks: "$steps"}
   - use: synthesis
     with: {lens: "risk", upstream_blocks: "$steps"}
 render: alert_report
