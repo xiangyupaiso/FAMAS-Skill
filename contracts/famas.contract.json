@@ -104,13 +104,14 @@
       "fields": ["weakest_assumptions", "counter_signals", "alternative_explanations", "benchmark_sensitivity", "invalidation_conditions", "confidence_cap", "missing_evidence", "checked_modes"],
       "provenance_required": true,
       "layer": "judgment",
-      "note": "五类反证模式逐类检查；synthesis 的 counter_evidence 段必须引用本块"
+      "note": "六类反证模式（含来源身份反证）逐类检查；synthesis 的 counter_evidence 段必须引用本块"
     },
     "decision_log": {
-      "fields": ["log_id", "workflow_id", "fund_code", "as_of", "hypothesis", "evidence_refs", "counter_evidence_ref", "conclusion", "invalidation_conditions", "lens", "review_due", "outcome_checked", "calibration_notes", "records"],
+      "fields": ["log_id", "workflow_id", "fund_code", "as_of", "lens", "hypothesis", "evidence_refs", "counter_evidence_ref", "confidence_cap", "conclusion", "invalidation_conditions", "review_due", "outcome_checked", "triggered", "calibration_notes", "error_layer", "deviation", "privacy", "records"],
+      "record_fields": ["log_id", "hypothesis", "invalidation_conditions", "triggered", "deviation", "error_layer"],
       "provenance_required": false,
       "layer": "judgment",
-      "note": "会话内记录，用于季度校准；仅在用户授权下本地持久化，不上传、不入库"
+      "note": "会话内记录，用于季度校准；完整 schema 见 judgment/decision-log.schema.json；仅在用户授权下本地持久化，不上传、不入库"
     },
     "alert": {
       "fields": ["alert_id", "fund_code", "alert_type", "priority", "trigger_condition", "observed_value", "baseline_value", "details", "detected_at", "suggested_watch"],
