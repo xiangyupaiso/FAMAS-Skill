@@ -20,6 +20,7 @@ if str(ROOT / "tools") not in sys.path:
     sys.path.insert(0, str(ROOT / "tools"))
 
 import check_report  # noqa: E402
+import sync_router  # noqa: E402
 import validate  # noqa: E402
 
 
@@ -58,17 +59,18 @@ def make_clean_repo(root: Path) -> None:
         root,
         "README.md",
         (
-            "![release-v2.0.0-blue](https://example.com) ![workflows-2-green](https://example.com)\n"
+            "![release-v2.0.0-blue](https://example.com) ![workflows-3-green](https://example.com)\n"
             "唯一入口 `SKILL.md`，兼容 ZCode、WorkBuddy、千问办公、Claude Code、Codex CLI、TRAE。\n"
-            "依赖 PyYAML。2 条自由组合的工作流，**2 条声明式 YAML**，5 个语义字段。\n"
+            "依赖 PyYAML。3 条自由组合的工作流，**3 条声明式 YAML**，5 个语义字段。\n"
             "1. **视角切换**：`balanced`\n\n"
-            "## 2 条工作流\n"
+            "## 3 条工作流\n"
             "| 分类 | 数量 |\n|---|---|\n"
+            "| `core` | 1 |\n"
             "| `data-quality` | 1 |\n"
             "| `judgment` | 1 |\n\n"
             "---\n"
-            "统计：2 工作流 · 4 能力 · 5 语义字段 · 5 契约块 · 1 模板 · 2 provider · 21 禁止词。\n"
-            "目录：workflows/ # 2 条声明式 YAML；templates/ # 1 个渲染模板；providers/（2 家）。\n\n"
+            "统计：3 工作流 · 4 能力 · 5 语义字段 · 5 契约块 · 2 模板 · 2 provider · 21 禁止词。\n"
+            "目录：workflows/ # 3 条声明式 YAML；templates/ # 2 个渲染模板；providers/（2 家）。\n\n"
             f"{DISCLAIMER}\n"
         ),
     )
@@ -76,17 +78,18 @@ def make_clean_repo(root: Path) -> None:
         root,
         "README.en.md",
         (
-            "![release-v2.0.0-blue](https://example.com) ![workflows-2-green](https://example.com)\n"
+            "![release-v2.0.0-blue](https://example.com) ![workflows-3-green](https://example.com)\n"
             "Single entry `SKILL.md`. Compatible with ZCode, WorkBuddy, Qwen Office, Claude Code, Codex CLI, TRAE.\n"
-            "Requires PyYAML. 2 composable workflows, **2 declarative YAMLs**, 5 semantic fields.\n"
+            "Requires PyYAML. 3 composable workflows, **3 declarative YAMLs**, 5 semantic fields.\n"
             "1. **Lenses**: `balanced`\n\n"
-            "## 2 workflows\n"
+            "## 3 workflows\n"
             "| Category | Count |\n|---|---|\n"
+            "| `core` | 1 |\n"
             "| `data-quality` | 1 |\n"
             "| `judgment` | 1 |\n\n"
             "---\n"
-            "Summary: 2 workflows · 4 capabilities · 5 semantic fields · 5 contract blocks · 1 templates · 2 providers · 21 forbidden terms.\n"
-            "Layout: workflows/ # 2 declarative YAMLs; templates/ # 1 render-only templates; providers/ (2).\n\n"
+            "Summary: 3 workflows · 4 capabilities · 5 semantic fields · 5 contract blocks · 2 templates · 2 providers · 21 forbidden terms.\n"
+            "Layout: workflows/ # 3 declarative YAMLs; templates/ # 2 render-only templates; providers/ (2).\n\n"
             f"{DISCLAIMER_EN}\n"
         ),
     )
@@ -96,13 +99,13 @@ def make_clean_repo(root: Path) -> None:
         "MIGRATION.md",
         (
             "# MIGRATION\n"
-            "参见「2 条工作流」。\n"
+            "参见「3 条工作流」。\n"
             "| 维度 | v1 | v2 |\n|---|---|---|\n"
-            "| 工作流 | 1 条 / 1 类 | **2 条 / 2 类** |\n\n"
+            "| 工作流 | 2 条 / 2 类 | **3 条 / 3 类** |\n\n"
             "`workflows/judgment/` 新增 1 条工作流。\n"
-            "**2 条工作流版本统一**。\n"
+            "**3 条工作流版本统一**。\n"
             "「实测口径陷阱」1 条规则。\n"
-            "`tools/validate.py`（**10 组**）。\n"
+            "`tools/validate.py`（**11 组**）。\n"
         ),
     )
     _write(
@@ -120,13 +123,24 @@ def make_clean_repo(root: Path) -> None:
     )
     _write(
         root,
+        "core/orchestrator.md",
+        (
+            "# Orchestrator\n\n"
+            "| 键 | 说明 |\n|---|---|\n"
+            "| `$runtime.today` | 当前日期 |\n"
+        ),
+    )
+    _write(
+        root,
         "core/router.md",
         (
-            "## 二、意图 → 工作流映射\n"
-            "| workflow_id | 意图 | 必填参数 |\n"
-            "|---|---|---|\n"
-            "| `data-quality/cross_source_verify` | 交叉验证 | 无 |\n"
-            "| `judgment/thesis_challenge` | 论点反证 | 无 |\n"
+            "## 二、意图 → 工作流映射\n\n"
+            "| workflow_id | 意图词 / 触发语 | 必填参数 | 分类 |\n"
+            "|---|---|---|---|\n"
+            "| `core/a_single_fund` | 分析基金 | 无（全部可选） | 核心 |\n"
+            "| `data-quality/cross_source_verify` | 交叉验证 | 无（全部可选） | 数据质量 |\n"
+            "| `judgment/thesis_challenge` | 论点反证 | 无（全部可选） | 判断层 |\n\n"
+            "## 三、复合意图\n"
         ),
     )
     _write_yaml(
@@ -179,7 +193,12 @@ def make_clean_repo(root: Path) -> None:
     _write(
         root,
         "capabilities/synthesis.md",
-        "# synthesis\nliquidation_line cross_document_recall benchmark_version_change\n",
+        (
+            "# synthesis\n"
+            "详见 judgment/veto-rules.yaml。\n"
+            "liquidation_line cross_document_recall benchmark_version_change "
+            "veto_4 veto_5 veto_6 veto_7 veto_8 veto_9\n"
+        ),
     )
     _write(
         root,
@@ -216,7 +235,36 @@ def make_clean_repo(root: Path) -> None:
                         "invalidation_conditions",
                     ]
                 },
-                "decision_log": {"runtime_supplied": True, "fields": ["decision_id"]},
+                "decision_log": {
+                    "runtime_supplied": True,
+                    "fields": [
+                        "records",
+                        "log_id",
+                        "workflow_id",
+                        "as_of",
+                        "hypothesis",
+                        "evidence_refs",
+                        "counter_evidence_ref",
+                        "invalidation_conditions",
+                        "confidence_cap",
+                        "conclusion",
+                        "review_due",
+                    ],
+                    "item_fields": {
+                        "records": [
+                            "log_id",
+                            "workflow_id",
+                            "as_of",
+                            "hypothesis",
+                            "evidence_refs",
+                            "counter_evidence_ref",
+                            "invalidation_conditions",
+                            "confidence_cap",
+                            "conclusion",
+                            "review_due",
+                        ]
+                    },
+                },
             },
         },
     )
@@ -228,6 +276,11 @@ def make_clean_repo(root: Path) -> None:
         {
             "version": "2.0.0",
             "meta_note": "versioning retrieval_granularity",
+            "capability_vocabulary": {
+                "fund_disclosure": {"desc": "基金法定披露"},
+                "nav_series": {"desc": "净值序列"},
+                "user_input": {"desc": "用户输入", "local_only": True},
+            },
             "fields": {
                 "fund_basic": {
                     "desc": "基金档案",
@@ -278,6 +331,8 @@ def make_clean_repo(root: Path) -> None:
                 "fee_schedule": "仅覆盖管理费与托管费",
             },
             "known_gaps": [],
+            "not_applicable": ["trading_costs", "portfolio_input"],
+            "facts_source": "runs/2026-11-07/field_probe.md",
             "tool_names": "runtime-discovered via tools/list",
         },
     )
@@ -310,7 +365,7 @@ def make_clean_repo(root: Path) -> None:
         root,
         "data/gateway.md",
         (
-            "implausible_value 指标级权限差异 文档身份误召回\n"
+            "implausible_value 指标级权限差异 文档身份误召回 已实测源优先\n"
             "未取到字段写入 `missing_fields`，分歧列入 `source_conflicts`，"
             "异常值列入 `data_quality_flags`。\n\n"
             "### 实测口径陷阱\n"
@@ -335,10 +390,37 @@ def make_clean_repo(root: Path) -> None:
     _write(root, "judgment/README.md", "# Judgment\n六类反证检查清单\n")
     _write(root, "judgment/framework.md", "# Framework\n六类反证均无实质发现\n")
     _write(root, "judgment/devils-advocate.md", "六类模式检查清单 ⑥ 来源身份 六类均无实质发现\n")
+    dl_item_fields = [
+        "log_id",
+        "workflow_id",
+        "as_of",
+        "hypothesis",
+        "evidence_refs",
+        "counter_evidence_ref",
+        "invalidation_conditions",
+        "confidence_cap",
+        "conclusion",
+        "review_due",
+    ]
     _write_json(
         root,
         "judgment/decision-log.schema.json",
-        {"properties": {"decision_id": {"type": "string"}}},
+        {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "required": dl_item_fields,
+            "properties": {
+                **{k: {"type": "string"} for k in dl_item_fields},
+                "records": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "required": dl_item_fields,
+                        "properties": {k: {"type": "string"} for k in dl_item_fields},
+                    },
+                },
+            },
+        },
     )
     _write_yaml(root, "judgment/lenses.yaml", {"version": "2.0.0", "lenses": {"balanced": {"desc": "均衡"}}})
     _write_yaml(
@@ -347,18 +429,15 @@ def make_clean_repo(root: Path) -> None:
         {
             "version": "2.0.0",
             "vetoes": [
-                {
-                    "id": "liquidation_line",
-                    "field": "cost_model.liquidation_line_flag",
-                },
-                {
-                    "id": "cross_document_recall",
-                    "field": "envelope.missing_fields",
-                },
-                {
-                    "id": "benchmark_version_change",
-                    "field": "envelope.source_conflicts",
-                },
+                {"id": "liquidation_line", "field": "cost_model.liquidation_line_flag"},
+                {"id": "cross_document_recall", "field": "envelope.missing_fields"},
+                {"id": "benchmark_version_change", "field": "envelope.source_conflicts"},
+                {"id": "veto_4", "field": "cost_model.capacity_flag"},
+                {"id": "veto_5", "field": "cost_model.capacity_flag"},
+                {"id": "veto_6", "field": "cost_model.capacity_flag"},
+                {"id": "veto_7", "field": "cost_model.capacity_flag"},
+                {"id": "veto_8", "field": "cost_model.capacity_flag"},
+                {"id": "veto_9", "field": "cost_model.capacity_flag"},
             ],
         },
     )
@@ -369,7 +448,7 @@ def make_clean_repo(root: Path) -> None:
         root,
         "templates/periodic_report_memo.md",
         (
-            "{{ fund_profile.fund_code }} not_retrievable_sections\n"
+            "{{ fund_profile.fund_code }} {{ provenance(fund_profile.fund_code) }} not_retrievable_sections\n"
             "{{ synthesis.hypothesis }} {{ synthesis.evidence_refs }} "
             "{{ synthesis.counter_evidence }} {{ synthesis.invalidation_conditions }} "
             "{{ counter_evidence.confidence_cap }}\n"
@@ -377,10 +456,27 @@ def make_clean_repo(root: Path) -> None:
     )
     _write(
         root,
+        "templates/field_probe.md",
+        (
+            "# 标准探针模板\n"
+            "trust_by_source_type / source_conflicts\n\n"
+            "| 语义字段 | 状态 | 说明 |\n"
+            "|---|---|---|\n"
+            "| `fund_basic` | OK | - |\n"
+            "| `fund_nav_history` | OK | - |\n"
+            "| `fee_schedule` | PARTIAL | - |\n"
+            "| `trading_costs` | N/A | - |\n"
+            "| `portfolio_input` | N/A | - |\n\n"
+            "**统计**：OK 2 · PARTIAL 1 · MISS 0 · N/A 2\n"
+        ),
+    )
+    _write(
+        root,
         "templates/_render.md",
         (
             "| 模板 | 说明 | 消费工作流 |\n|---|---|---|\n"
-            "| `periodic_report_memo.md` | 季报 | `data-quality/cross_source_verify`, `judgment/thesis_challenge` |\n"
+            "| `periodic_report_memo.md` | 季报 | `core/a_single_fund`, `data-quality/cross_source_verify`, `judgment/thesis_challenge` |\n"
+            "| `field_probe.md` | 探针 | 探针记录模板（由 data/gateway.md 引用） |\n"
         ),
     )
     _write(
@@ -389,9 +485,27 @@ def make_clean_repo(root: Path) -> None:
         (
             "# Workflow schema\n"
             "| 分类 | 工作流 |\n|---|---|\n"
+            "| core (1) | `a_single_fund` |\n"
             "| data-quality (1) | `cross_source_verify` |\n"
             "| judgment (1) | `thesis_challenge` |\n"
         ),
+    )
+    _write_yaml(
+        root,
+        "workflows/core/a_single_fund.yaml",
+        {
+            "id": "core/a_single_fund",
+            "category": "core",
+            "version": "2.0.0",
+            "intent_triggers": ["分析基金"],
+            "note": "judgment/veto-rules.yaml",
+            "render": "periodic_report_memo",
+            "steps": [
+                {"use": "fund_profile"},
+                {"use": "devils_advocate"},
+                {"use": "synthesis"},
+            ],
+        },
     )
     _write_yaml(
         root,
@@ -400,6 +514,7 @@ def make_clean_repo(root: Path) -> None:
             "id": "data-quality/cross_source_verify",
             "category": "data-quality",
             "version": "2.0.0",
+            "intent_triggers": ["交叉验证"],
             "note": "单源降级",
             "render": "periodic_report_memo",
             "steps": [
@@ -417,6 +532,7 @@ def make_clean_repo(root: Path) -> None:
             "id": "judgment/thesis_challenge",
             "category": "judgment",
             "version": "2.0.0",
+            "intent_triggers": ["论点反证"],
             "note": "六类反证 来源身份",
             "render": "periodic_report_memo",
             "steps": [
@@ -425,6 +541,16 @@ def make_clean_repo(root: Path) -> None:
                 {"use": "synthesis"},
             ],
         },
+    )
+
+    # 同步 core/router.md 表格
+    router_path = root / "core/router.md"
+    router_path.write_text(
+        sync_router.sync_router_content(
+            router_path.read_text(encoding="utf-8"),
+            sync_router.load_workflows(root),
+        ),
+        encoding="utf-8",
     )
 
     # tools/check_report.py 占位（第 8 组语法与自检）
@@ -474,9 +600,9 @@ class TestStaticValidator(unittest.TestCase):
         )
         self.assertEqual(r0.returncode, 0, r0.stdout + r0.stderr)
 
-        # 2 = --strict with warning only (duplicate priority)
+        # 2 = --strict with warning only (tool_names missing runtime-discovered)
         ts = yaml.safe_load((self.root / "data/providers/tushare.yaml").read_text(encoding="utf-8"))
-        ts["priority"] = 10
+        ts["tool_names"] = "static-list"
         _write_yaml(self.root, "data/providers/tushare.yaml", ts)
         r2 = subprocess.run(
             [sys.executable, str(ROOT / "tools/validate.py"), "--strict", "--root", str(self.root)],
@@ -577,12 +703,12 @@ class TestStaticValidator(unittest.TestCase):
         ts["capability_hints"] = ["orphan_provider_hint"]
         _write_yaml(self.root, "data/providers/tushare.yaml", ts)
 
-        _, warnings, _ = validate.run_validation(self.root)
-        self.assertTrue(any("orphan_field_hint" in w for w in warnings), warnings)
-        self.assertTrue(any("orphan_provider_hint" in w for w in warnings), warnings)
+        errors, _, _ = validate.run_validation(self.root)
+        self.assertTrue(any("orphan_field_hint" in e for e in errors), errors)
+        self.assertTrue(any("orphan_provider_hint" in e for e in errors), errors)
         self.assertTrue(
-            any("tushare" in w and "fund_nav_history" in w and "零重叠" in w for w in warnings),
-            warnings,
+            any("tushare" in e and "fund_nav_history" in e and "交集为空" in e for e in errors),
+            errors,
         )
 
     def test_mcp_sync_and_priority_uniqueness(self) -> None:
@@ -599,14 +725,14 @@ class TestStaticValidator(unittest.TestCase):
         ts["priority"] = 10
         _write_yaml(self.root, "data/providers/tushare.yaml", ts)
 
-        errors, warnings, _ = validate.run_validation(self.root)
+        errors, _, _ = validate.run_validation(self.root)
         self.assertTrue(any("wind-alice" in e and "mcp.json" in e for e in errors), errors)
         self.assertTrue(any("dangling-mcp" in e and "data/providers" in e for e in errors), errors)
-        self.assertTrue(any("priority=10" in w for w in warnings), warnings)
+        self.assertTrue(any("priority 冲突 (10)" in e for e in errors), errors)
 
     def test_probe_reconciliation_hard_and_soft_drift(self) -> None:
-        # 1) 硬冲突：MISS 仍在 coverage 中；partial_coverage_notes 引用既不在 coverage 也不在 known_gaps 的字段
-        # 2) 软漂移：MISS 漏列于 known_gaps；PARTIAL 缺少 partial_coverage_notes
+        # 1) 硬冲突：MISS 仍在 coverage 中；partial_coverage_notes 引用未列入 coverage 的字段
+        # 2) 漂移：MISS 漏列于 known_gaps；PARTIAL 缺少 partial_coverage_notes
         wa = yaml.safe_load((self.root / "data/providers/wind-alice.yaml").read_text(encoding="utf-8"))
         wa["coverage"] = ["fund_basic", "fund_nav_history"]  # fee_schedule 移除
         wa["partial_coverage_notes"] = {"fee_schedule": "既不在 coverage 也不在 known_gaps"}
@@ -619,22 +745,22 @@ class TestStaticValidator(unittest.TestCase):
                 "| 语义字段 | 状态 | 实测说明 |\n"
                 "|---|---|---|\n"
                 "| `fund_basic` | MISS | 硬冲突：仍在 coverage |\n"
-                "| `fund_nav_history` | PARTIAL | 软漂移：缺少 partial_coverage_notes |\n"
-                "| `fee_schedule` | MISS | 软漂移：漏列 known_gaps |\n"
+                "| `fund_nav_history` | PARTIAL | 漂移：缺少 partial_coverage_notes |\n"
+                "| `fee_schedule` | MISS | 漂移：漏列 known_gaps |\n"
                 "| `trading_costs` | N/A | assumption-driven |\n"
                 "| `portfolio_input` | N/A | user_input |\n\n"
                 "**统计**：OK 0 · PARTIAL 1 · MISS 2 · N/A 2\n"
             ),
         )
 
-        errors, warnings, _ = validate.run_validation(self.root)
-        self.assertTrue(any("探针硬冲突" in e and "fund_basic" in e for e in errors), errors)
+        errors, _, _ = validate.run_validation(self.root)
+        self.assertTrue(any("MISS 字段 fund_basic 不应出现在 coverage" in e for e in errors), errors)
         self.assertTrue(
-            any("探针硬冲突" in e and "partial_coverage_notes" in e and "fee_schedule" in e for e in errors),
+            any("partial_coverage_notes" in e and "fee_schedule" in e for e in errors),
             errors,
         )
-        self.assertTrue(any("探针软漂移" in w and "fee_schedule" in w for w in warnings), warnings)
-        self.assertTrue(any("探针软漂移" in w and "fund_nav_history" in w for w in warnings), warnings)
+        self.assertTrue(any("MISS 字段 fee_schedule 未列入 known_gaps" in e for e in errors), errors)
+        self.assertTrue(any("PARTIAL 字段 fund_nav_history 缺少 partial_coverage_notes" in e for e in errors), errors)
 
     def test_veto_rules_and_gateway_envelope_contract_paths(self) -> None:
         # 失效嵌套路径 + envelope 缺少 data_quality_flags
@@ -661,9 +787,7 @@ class TestStaticValidator(unittest.TestCase):
         errors, warnings, _ = validate.run_validation(ROOT)
         self.assertTrue(any("可用源数为 0" in e for e in errors), errors)
         self.assertTrue(any("data_quality_flags" in e for e in errors), errors)
-        self.assertTrue(any("priority=10" in w for w in warnings), warnings)
-        self.assertTrue(any("孤立" in w for w in warnings), warnings)
-        self.assertTrue(any("零重叠" in w for w in warnings), warnings)
+        self.assertTrue(any("低于门控要求" in w for w in warnings), warnings)
 
 
 class TestCheckReportGate(unittest.TestCase):
