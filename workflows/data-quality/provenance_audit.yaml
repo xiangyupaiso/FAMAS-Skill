@@ -10,18 +10,29 @@ defaults:
   check_as_of_freshness: true
   check_estimated_label: true
   check_second_hand_label: true
+  require_document_title_match: true
+  audit_cross_document_recall: true
+  audit_benchmark_version_change: true
 steps:
   - use: fund_profile
     with: {fund_code: "$inputs.report_ref.fund_code"}
+  - use: periodic_report_reader
+    with:
+      fund_code: "$inputs.report_ref.fund_code"
+      report_type: "$inputs.report_ref.report_type"
+      report_period: "$inputs.report_ref.report_period"
   - use: performance_metrics
     with: {lookback: "$inputs.report_ref.window"}
   - use: relative_compare
     with: {fund_codes: "$inputs.report_ref.fund_codes", dimensions: "auto"}
+  - use: devils_advocate
+    with: {upstream_blocks: "$steps", lens: "risk"}
   - use: synthesis
     with: {lens: "risk", upstream_blocks: "$steps"}
 render: decision_memo
 notes:
   - "逐项核对报告中每个关键数字是否有 source + as_of + confidence，缺项列为审计发现"
   - "核对 estimated / second_hand 标记是否与实际一致；检查数据是否被表述为'当前'而实为历史"
+  - "复核 judgment/veto-rules.yaml 委派的文档身份（document_title_match / cross_document_recall）与基准版本（benchmark_version_change）否决项"
   - "输出'可追溯 / 存疑 / 无法核实'三类清单，不改写原报告结论，不替用户下判断"
   - "与 policies/compliance.md 的 C6/C7 检查清单互为校验"

@@ -49,12 +49,12 @@
 
   "blocks": {
     "fund_profile": {
-      "fields": ["fund_code", "fund_name", "fund_basic", "fund_type", "share_classes", "investment_scope", "stock_position_range", "investable_assets", "special_permissions", "benchmark", "benchmark_weights", "fee_schedule", "holder_structure", "institutional_ratio_trend", "special_clauses", "etf_linkage"],
+      "fields": ["fund_code", "fund_name", "fund_basic", "fund_type", "share_classes", "investment_scope", "stock_position_range", "investable_assets", "special_permissions", "benchmark", "benchmark_weights", "benchmark_effective_date", "benchmark_version_status", "fee_schedule", "holder_structure", "institutional_ratio_trend", "special_clauses", "etf_linkage"],
       "provenance_required": true,
       "layer": "fact"
     },
     "performance_metrics": {
-      "fields": ["window", "annual_return_1y", "annual_return_3y", "annual_return_5y", "benchmark_used", "alpha", "alpha_alt_benchmark", "max_drawdown", "drawdown_recovery_days", "sharpe_ratio", "calmar_ratio", "volatility", "downside_risk", "rolling_stability", "monthly_win_rate", "style_tilt", "style_drift_distance", "style_method", "top_sectors", "sector_hhi", "sector_deviation", "top10_ratio", "turnover_trend", "report_period"],
+      "fields": ["window", "annual_return_1y", "annual_return_3y", "annual_return_5y", "benchmark_used", "benchmark_effective_date", "benchmark_version_status", "alpha", "alpha_alt_benchmark", "max_drawdown", "drawdown_recovery_days", "sharpe_ratio", "calmar_ratio", "volatility", "downside_risk", "rolling_stability", "monthly_win_rate", "style_tilt", "style_drift_distance", "style_method", "top_sectors", "sector_hhi", "sector_deviation", "top10_ratio", "turnover_trend", "report_period"],
       "provenance_required": true,
       "layer": "fact"
     },
@@ -95,10 +95,10 @@
       "note": "evidence_refs / counter_evidence 必须指向具体事实块字段；veto_checks 不得为空"
     },
     "periodic_report": {
-      "fields": ["report_type", "report_period", "disclosure_date", "source_doc", "manager_strategy_text", "manager_performance_commentary", "manager_outlook", "portfolio_asset_mix", "top_holdings_in_report", "sector_allocation_in_report", "bond_and_derivative_exposure", "financial_statement_items", "auditor_opinion", "share_and_holder_changes", "fee_detail_in_report", "material_events", "clause_consistency_findings", "cross_period_narrative_diff", "quoted_excerpts", "not_disclosed_sections", "not_retrievable_sections", "caveats"],
+      "fields": ["report_type", "report_period", "disclosure_date", "source_doc", "document_title_match", "rejected_cross_document", "manager_strategy_text", "manager_performance_commentary", "manager_outlook", "portfolio_asset_mix", "top_holdings_in_report", "sector_allocation_in_report", "bond_and_derivative_exposure", "financial_statement_items", "auditor_opinion", "share_and_holder_changes", "fee_detail_in_report", "material_events", "clause_consistency_findings", "cross_period_narrative_diff", "quoted_excerpts", "not_disclosed_sections", "not_retrievable_sections", "caveats"],
       "provenance_required": true,
       "layer": "fact",
-      "note": "quoted_excerpts 每项含 section / text / page_or_para；报告全文读而不存"
+      "note": "quoted_excerpts 每项含 section / text / page_or_para / source_title / document_title_match；标题不匹配的丢弃片段写入 rejected_cross_document；报告全文读而不存"
     },
     "counter_evidence": {
       "fields": ["weakest_assumptions", "counter_signals", "alternative_explanations", "benchmark_sensitivity", "invalidation_conditions", "confidence_cap", "missing_evidence", "checked_modes"],

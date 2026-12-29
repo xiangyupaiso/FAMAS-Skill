@@ -10,6 +10,8 @@
 
 `manager_roster` `manager_history` `manager_performance` `fund_announcements`
 
+> 消费 `fund_announcements` 提取基金经理任免、离任、共管变更事实时，进入 `people` 事实块前必须强制执行 `document_title_match`（校验公告标题含目标基金全称/简称且与 `fund_code`、公告日期一致）；任一不匹配一律标 `rejected_cross_document` 整条丢弃，禁止把其他基金的经理变动写入本基金事实块。
+
 ## 计算与整理口径
 
 | 项目 | 口径 |

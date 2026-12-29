@@ -6,8 +6,10 @@
 - 报告来源：{{ provenance(periodic_report.source_doc) }}
 - 报告期：{{ periodic_report.report_period }}（**报告期末快照，非实时**）
 - 审计状态：{{ periodic_report.caveats }}
+- 文档身份校验（`document_title_match`）：{{ periodic_report.document_title_match }}
+- 剔除的跨文档片段（`rejected_cross_document`）：{{ periodic_report.rejected_cross_document }}
 - 未披露章节（`not_disclosed`）：{{ periodic_report.not_disclosed_sections }}
-- 检索不可达章节（`not_retrievable`）：{{ periodic_report.not_retrievable_sections }}
+- 检索不可达章节：{{ periodic_report.not_retrievable_sections }}
 
 ### 核心风险提示（前置）
 - 本备忘为**披露文档的事实摘录与对照**，不构成投资建议

@@ -40,7 +40,7 @@ vetoes:
   - id: cross_document_recall
     name: "跨文档误召回：文档片段的标题与目标基金/报告期不匹配"
     field: "periodic_report.quoted_excerpts"
-    action: "**结论直接判 invalid**，剔除该片段并标 rejected_cross_document；禁止把其他基金的管理人表述、持仓或业绩写入本基金事实块"
+    action: "检索阶段标题不匹配的片段须整条丢弃并记录到 periodic_report.rejected_cross_document（未进入事实块则不判 invalid）；若未剔除而混入 periodic_report.quoted_excerpts 或其他事实块，则**结论直接判 invalid**并退回重做，禁止把其他基金的管理人表述、持仓或业绩写入本基金事实块"
     evidence: "2026-11-07 实测：检索式命中 §4.4 原文时，前 4 条均为其他基金的同期章节，若不校验 title 会把『净值增长 26.24%』误当作目标基金（真实 YTD -24.7006%）"
 
   - id: benchmark_version_change

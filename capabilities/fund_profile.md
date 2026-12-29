@@ -10,12 +10,14 @@
 
 `fund_basic` `benchmark` `fee_schedule` `holder_structure` `fund_announcements` `fund_classification`
 
+> 消费 `fund_announcements` 提取基准变更、特殊条款等事实时，进入 `fund_profile` 前必须强制执行 `document_title_match`（校验公告标题含目标基金全称/简称且与 `fund_code`、公告日期一致）；任一不匹配一律标 `rejected_cross_document` 整条丢弃，禁止写入本基金事实块。
+
 ## 计算与整理口径
 
 | 项目 | 口径 |
 |---|---|
 | 投资范围 | 股票仓位上下限、可投资产类别、港股通/衍生品/融资融券权限、投资限制条款 |
-| 业绩基准 | 主要基准 + 复合基准权重，**照录合同原文**，不判断"匹配度" |
+| 业绩基准 | 主要基准 + 复合基准权重，**照录合同原文**，并同步输出 `benchmark_effective_date` 与 `benchmark_version_status`（如未核对须显式标 `benchmark_version_unverified` 列为待办），不判断"匹配度" |
 | 费率结构 | 管理费、托管费、销售服务费、申购费（按档）、赎回费（按持有期档）；标注是否含 QDII 附加 |
 | 持有人结构 | 机构/个人占比、持有人集中度、最近 2 期机构占比变化；季末快照，标注滞后性 |
 | 特殊条款 | 大额赎回条款、清盘触发线、侧袋机制、限购/暂停申购、其他特殊约定 |

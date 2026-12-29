@@ -11,6 +11,9 @@ defaults:
   check_asset_permissions: true
   check_benchmark: true
   forbid_violation_verdict: true
+  require_document_title_match: true
+  audit_cross_document_recall: true
+  audit_benchmark_version_change: true
 steps:
   - use: fund_profile
     with: {fund_code: "$inputs.fund_code"}
@@ -25,7 +28,8 @@ steps:
     with: {lens: "risk", upstream_blocks: "$steps"}
 render: periodic_report_memo
 notes:
-  - "核对项：股票仓位上下限、可投资产类别与港股通/衍生品权限、业绩基准、特殊限制条款"
+  - "核对项：股票仓位上下限、可投资产类别与港股通/衍生品权限、业绩基准与版本变更（benchmark_version_change）、特殊限制条款"
+  - "定期报告与公告摘录须强制执行 document_title_match，剔除片段记入 rejected_cross_document，防 cross_document_recall"
   - "只输出'条款原文 / 观测值 / 是否落在约束内'，禁止输出'违规/合规'等定性法律判断"
   - "报告内费用明细与 fee_schedule 口径差异列入 clause_consistency_findings"
   - "结论落在'需关注事项与观测指标'，不输出调仓或处置建议"
