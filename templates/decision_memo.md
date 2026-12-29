@@ -1,6 +1,6 @@
 ## 决策备忘 — {{ envelope.workflow_id }}
 
-**生成时间**：{{ envelope.generated_at }} · **视角**：{{ envelope.lens }} · **关联报告**：{{ envelope.inputs.report_ref }}
+**生成时间**：{{ envelope.generated_at }} · **视角**：{{ envelope.lens }}{% if envelope.inputs.report_ref %} · **关联报告**：{{ envelope.inputs.report_ref }}{% endif %}
 
 > 本模板承载四段式判断框架。它是 v2.0 已预留的 v2.0 接口：结构现在就生效，决策日志校准与机构语料引用在 v2.0 接入。
 
@@ -15,9 +15,11 @@
 {% endif %}
 
 ### 一、问题与边界
+{% if envelope.inputs.question %}
 - 本次要回答的问题：{{ envelope.inputs.question }}
-- 不在本次范围内：{{ envelope.inputs.out_of_scope }}
-- 数据时点与市场状态：{{ envelope.inputs.market_state }}
+{% endif %}
+- 不在本次范围内：{{ envelope.out_of_scope }}
+- 数据时点与市场状态：{{ envelope.market_state }}
 
 ### 二、四段式判断
 | 环节 | 内容 |
@@ -26,6 +28,9 @@
 | 支持证据 | {{ synthesis.evidence_refs }} |
 | 反证（最薄弱假设） | {{ synthesis.counter_evidence }} |
 | 失效条件 | {{ synthesis.invalidation_conditions }} |
+{% if counter_evidence %}
+- **置信度上限**：{{ counter_evidence.confidence_cap }}
+{% endif %}
 
 ### 三、一票否决项检查
 {{ synthesis.veto_checks }}

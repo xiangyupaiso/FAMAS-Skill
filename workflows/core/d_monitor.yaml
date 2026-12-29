@@ -13,6 +13,7 @@ defaults:
 scheduler:
   rules_file: "triggers/rules.yaml"
   note: "Core 不常驻、不持有定时器；由宿主调度器按 check_interval 触发本工作流一次"
+runtime_blocks: [alert]
 steps:
   - loop:
       over: "$inputs.watchlist"
