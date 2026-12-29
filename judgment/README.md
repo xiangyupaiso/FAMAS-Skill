@@ -1,6 +1,6 @@
 # judgment — 2.0 判断层模块
 
-> 目录仍为 `FAMAS-Skill-v2.0`（保持路径兼容），但**内容版本已升至 2.0.0**：v2.0 的架构层 + v2.0 的判断层同时在此交付。
+> **内容版本为 2.0.0**，架构层与判断层在同一仓库交付（仓库根为 `FAMAS-Skill`，GitHub ZIP 解压为 `FAMAS-Skill-main/`，发布包为 `FAMAS-Skill-v2.0/`）。
 
 ## 设计立场
 
@@ -29,7 +29,7 @@
 | `lenses.yaml` | 视角定义与扩展位 | `synthesis` |
 | `veto-rules.yaml` | 一票否决项与阈值 | `synthesis`、`triggers/rules.yaml` |
 
-## 与 v2.0 的关系
+## 与架构基线的关系
 
 - **不新增 persona、不新增 skill 入口**：判断层全部是规则、schema 与能力单元
 - **不改变数据层**：事实仍由 `data/gateway.md` 取，判断层不碰厂商工具名、不碰密钥
