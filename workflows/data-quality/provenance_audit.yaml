@@ -17,6 +17,8 @@ steps:
     with: {lookback: "$inputs.report_ref.window"}
   - use: relative_compare
     with: {fund_codes: "$inputs.report_ref.fund_codes", dimensions: "auto"}
+  - use: devils_advocate
+    with: {upstream_blocks: "$steps"}
   - use: synthesis
     with: {lens: "risk", upstream_blocks: "$steps"}
 render: decision_memo
