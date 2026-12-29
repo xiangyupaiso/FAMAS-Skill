@@ -2,8 +2,16 @@
 id: tdx
 name: "通达信 MCP"
 trust: L2
+disclosure_trust: L1
 priority: 40
 status: "公开资料显示 2026 年已开放覆盖多类资产的 MCP 工具集"
+
+# 按来源类型分级（选源规则见 data/gateway.md 第三节「混合可信度 provider」）：
+#   官方公告原文通道（announcement_feed）-> L1（运行时须通过 document_title_match 校验，非一手摘要自动降标）
+#   行情、净值、ETF 联接与风格指数结构化接口 -> L2
+trust_by_source_type:
+  disclosure_original: L1
+  structured_api: L2
 
 auth:
   recommended: "按厂商文档在宿主客户端配置"

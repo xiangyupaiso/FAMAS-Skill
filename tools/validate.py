@@ -115,6 +115,11 @@ words = [
     if l.strip() and not l.strip().startswith("#")
 ]
 
+TRUST_RANK = {"L1": 1, "L2": 2, "L3": 3, "L4": 4}
+EXPECTED_SOURCE_TYPES = {"disclosure_original", "structured_api", "user_input", "assumption-driven"}
+NON_EXTERNAL_SOURCE_TYPES = {"user_input", "assumption-driven"}
+PROVIDER_SOURCE_TYPES = {"disclosure_original", "structured_api", "second_hand_news"}
+
 # ---------- 2 引用 ----------
 produced = set()
 referenced_fields: set[str] = set()
@@ -128,6 +133,33 @@ for c in caps:
         referenced_fields.add(f)
         if f not in fields_def:
             err(f"[引用] 能力 {c['id']} 引用了未定义语义字段 {f}")
+    raw_aux = c.get("auxiliary_l2_fields")
+    if raw_aux is not None:
+        if not isinstance(raw_aux, list):
+            err(f"[引用] 能力 {c['id']} 的 auxiliary_l2_fields 必须为列表")
+        else:
+            cap_fields = set(req) | set(opt_req)
+            seen_aux: set[str] = set()
+            for af in raw_aux:
+                if af in seen_aux:
+                    err(f"[引用] 能力 {c['id']} 的 auxiliary_l2_fields 重复声明字段 {af}")
+                    continue
+                seen_aux.add(af)
+                if af not in fields_def:
+                    err(f"[引用] 能力 {c['id']} 的 auxiliary_l2_fields 引用了未定义语义字段 {af}")
+                elif af not in cap_fields:
+                    err(f"[引用] 能力 {c['id']} 的 auxiliary_l2_fields 含未在 requires/optional_requires 声明的字段 {af}")
+                else:
+                    af_meta = fields_def.get(af) or {}
+                    af_est = af_meta.get("expected_source_type")
+                    af_st = af_meta.get("source_type")
+                    if af_est in NON_EXTERNAL_SOURCE_TYPES or af_st in {"assumption-driven", "user-input"}:
+                        err(
+                            f"[引用] 能力 {c['id']} 的 auxiliary_l2_fields 不得包含非外部取数字段 {af}"
+                            f"（{af_est or af_st} 不从 provider 取数，不参与外部选源门控）"
+                        )
+                    elif af_meta.get("trust_min") != "L2":
+                        err(f"[引用] 能力 {c['id']} 的 auxiliary_l2_fields 字段 {af} 必须为 trust_min: L2（禁止用于降级 L1 字段）")
     for o in c.get("outputs", []):
         produced.add(o)
         if o not in blocks:
@@ -649,10 +681,64 @@ for tpl_name, tinfo in template_info.items():
     for ck in sorted(tinfo["conditional_inputs"] - union_inputs):
         err(f"[模板] templates/{tpl_name}.md: 条件引用的 envelope.inputs.{ck} 未在任何消费该模板的工作流 inputs 中声明")
 
-# ---------- 5 字段覆盖 ----------
+# ---------- 5 字段覆盖与可信度门控 ----------
+provider_list: list[tuple[str, dict]] = []
+for p in sorted(glob.glob("data/providers/*.yaml")):
+    d = parsed.get(rel(p)) or {}
+    if isinstance(d, dict):
+        provider_list.append((str(d.get("id") or Path(p).stem), d))
+
+
+def effective_provider_trust(provider: dict, expected_source_type: str | None) -> str:
+    tbst = provider.get("trust_by_source_type")
+    if isinstance(tbst, dict) and expected_source_type and expected_source_type in tbst:
+        return str(tbst[expected_source_type])
+    return str(provider.get("trust", ""))
+
+
+def effective_field_trust_min(
+    field: str,
+    meta: dict,
+    cap_trust: str | None = None,
+    auxiliary_l2_fields: set[str] | None = None,
+) -> str:
+    field_trust = meta.get("trust_min")
+    if auxiliary_l2_fields and field in auxiliary_l2_fields:
+        return str(field_trust or cap_trust or "")
+    candidates = [t for t in (field_trust, cap_trust) if t]
+    if not candidates:
+        return ""
+    return min(candidates, key=lambda t: TRUST_RANK.get(str(t), 99))
+
+
+def qualified_providers(
+    field: str,
+    meta: dict,
+    providers: list[tuple[str, dict]],
+    cap_trust: str | None = None,
+    auxiliary_l2_fields: set[str] | None = None,
+    allow_fallback: bool = False,
+) -> list[str]:
+    eff_min = effective_field_trust_min(field, meta, cap_trust=cap_trust, auxiliary_l2_fields=auxiliary_l2_fields)
+    min_rank = TRUST_RANK.get(str(eff_min), 99)
+    est = meta.get("expected_source_type")
+    can_l3 = allow_fallback and eff_min == "L2" and meta.get("allow_l3_fallback") is True
+    out: list[str] = []
+    for pid, pd in providers:
+        if field not in (pd.get("coverage") or []):
+            continue
+        pt = effective_provider_trust(pd, est)
+        pr = TRUST_RANK.get(pt, 99)
+        if pr <= min_rank:
+            out.append(pid)
+        elif can_l3 and pt == "L3":
+            out.append(pid)
+    return out
+
+
 covered: set[str] = set()
-for p in glob.glob("data/providers/*.yaml"):
-    covered |= set((parsed.get(rel(p)) or {}).get("coverage", []))
+for _, pd in provider_list:
+    covered |= set(pd.get("coverage", []))
 needed = {
     f
     for c in caps
@@ -660,11 +746,13 @@ needed = {
 }
 assumption_driven = {
     f for f, meta in fields_def.items()
-    if isinstance(meta, dict) and meta.get("source_type") == "assumption-driven"
+    if isinstance(meta, dict)
+    and (meta.get("source_type") == "assumption-driven" or meta.get("expected_source_type") == "assumption-driven")
 }
-user_input = {
+user_input_fields = {
     f for f, meta in fields_def.items()
-    if isinstance(meta, dict) and meta.get("source_type") == "user-input"
+    if isinstance(meta, dict)
+    and (meta.get("source_type") == "user-input" or meta.get("expected_source_type") == "user_input")
 }
 local_only_fields = {
     f for f, meta in fields_def.items()
@@ -673,11 +761,75 @@ local_only_fields = {
     and meta.get("provider_hints")
     and all(h in local_only_hints for h in meta["provider_hints"])
 }
-for f in sorted(needed - covered - assumption_driven - user_input - local_only_fields):
-    err(f"[覆盖] 语义字段 {f} 无任何 provider 声明覆盖，且未标 assumption-driven / user-input / local_only")
+for f in sorted(needed - covered - assumption_driven - user_input_fields - local_only_fields):
+    err(f"[覆盖] 语义字段 {f} 无任何 provider 声明覆盖，且未标 assumption-driven / user_input / local_only")
 for f in sorted(assumption_driven):
     if "assumptions" not in Path("capabilities/cost_model.md").read_text(encoding="utf-8"):
         err(f"[覆盖] 假设驱动字段 {f} 缺少能力侧的 assumptions 处理说明")
+
+l1_ext_total = 0
+l1_ext_multi = 0
+l1_ext_single = 0
+l1_ext_zero = 0
+for f, meta in fields_def.items():
+    if not isinstance(meta, dict):
+        continue
+    est = meta.get("expected_source_type")
+    allow_l3 = meta.get("allow_l3_fallback")
+    if est in NON_EXTERNAL_SOURCE_TYPES:
+        if allow_l3 is True:
+            err(f"[覆盖] 非外部字段 {f}（{est}）禁止设置 allow_l3_fallback: true")
+        continue
+    if meta.get("trust_min") == "L1" and allow_l3 is True:
+        err(f"[覆盖] L1 字段 {f} 禁止设置 allow_l3_fallback: true")
+    q_normal = qualified_providers(f, meta, provider_list, allow_fallback=False)
+    if meta.get("trust_min") == "L1":
+        l1_ext_total += 1
+        if len(q_normal) >= 2:
+            l1_ext_multi += 1
+        elif len(q_normal) == 1:
+            l1_ext_single += 1
+        else:
+            l1_ext_zero += 1
+    if len(q_normal) < 1:
+        err(f"[覆盖] 外部字段 {f}（trust_min={meta.get('trust_min')}, expected_source_type={est}）在可信度门控后无合格数据源")
+    elif est == "disclosure_original":
+        if len(q_normal) < 2 and meta.get("single_source_only") is not True:
+            err(f"[覆盖] disclosure_original 字段 {f} 门控后仅 {len(q_normal)} 家合格源 {q_normal}，未达多源门槛且未显式标注 single_source_only: true")
+        elif len(q_normal) >= 2 and meta.get("single_source_only") is True:
+            warn(f"[覆盖] disclosure_original 字段 {f} 已具备 {len(q_normal)} 家合格源 {q_normal}，可移除 single_source_only 标记")
+
+for c in caps:
+    aux_set = set(c.get("auxiliary_l2_fields") or []) if isinstance(c.get("auxiliary_l2_fields"), list) else set()
+    for kind, field_list in (
+        ("requires", c.get("requires", []) or []),
+        ("optional_requires", c.get("optional_requires", []) or []),
+    ):
+        for f in field_list:
+            meta = fields_def.get(f)
+            if not isinstance(meta, dict) or meta.get("expected_source_type") in NON_EXTERNAL_SOURCE_TYPES:
+                continue
+            q_cap = qualified_providers(
+                f,
+                meta,
+                provider_list,
+                cap_trust=c.get("trust_min"),
+                auxiliary_l2_fields=aux_set,
+                allow_fallback=False,
+            )
+            if len(q_cap) < 1:
+                err(f"[覆盖] 能力 {c['id']} 的 {kind} 字段 {f} 在能力门控后无合格数据源")
+
+for pid, pd in provider_list:
+    if pd.get("trust") != "L3":
+        continue
+    for f in pd.get("coverage", []):
+        meta = fields_def.get(f)
+        if not isinstance(meta, dict):
+            continue
+        q_l3 = qualified_providers(f, meta, [(pid, pd)], allow_fallback=True)
+        if meta.get("trust_min") == "L1" and q_l3:
+            err(f"[覆盖] L3 provider {pid} 不应通过 L1 字段 {f} 的回退门控")
 
 # ---------- 6 文档 ----------
 for doc in sorted(glob.glob("**/*.md", recursive=True)):
@@ -988,6 +1140,19 @@ if expected_ver:
         if str(d.get("version", "")) != expected_ver:
             err(f"[一致性] 工作流 {wid} 版本 {d.get('version')} 与 core/SKILL.md {expected_ver} 不一致")
 
+sem_source_types = sem.get("source_types") if isinstance(sem, dict) else None
+if isinstance(sem_source_types, dict) and set(sem_source_types) != EXPECTED_SOURCE_TYPES:
+    err(f"[一致性] data/semantic-fields.yaml 的 source_types 键名与规范不一致: {sorted(sem_source_types)}")
+
+for f, meta in fields_def.items():
+    if not isinstance(meta, dict):
+        continue
+    est = meta.get("expected_source_type")
+    if est not in EXPECTED_SOURCE_TYPES:
+        err(f"[一致性] 语义字段 {f} 缺少或声明了非法 expected_source_type: {est}")
+    if not isinstance(meta.get("allow_l3_fallback"), bool):
+        err(f"[一致性] 语义字段 {f} 的 allow_l3_fallback 必须为布尔值")
+
 all_provider_cap_hints: set[str] = set()
 provider_ids: set[str] = set()
 provider_priorities: dict[int, list[str]] = {}
@@ -1014,9 +1179,14 @@ for p in provider_files:
     overlap = cov_set & gaps_set
     if overlap:
         err(f"[一致性] provider {rel(p)} 的 coverage 与 known_gaps 冲突: {sorted(overlap)}")
-    for k, v in (d.get("trust_by_source_type") or {}).items():
-        if v not in {"L1", "L2", "L3", "L4"}:
-            err(f"[一致性] provider {rel(p)} 的 trust_by_source_type.{k} 非法等级 {v}")
+    tbst = d.get("trust_by_source_type")
+    if d.get("trust") == "L2" and (not isinstance(tbst, dict) or not tbst):
+        err(f"[一致性] L2 provider {rel(p)} 缺少 trust_by_source_type 声明")
+    for k, v in (tbst or {}).items():
+        if k not in PROVIDER_SOURCE_TYPES:
+            err(f"[一致性] provider {rel(p)} 的 trust_by_source_type 含未在来源类型字典登记的键名 {k}")
+        if v not in {"L1", "L2", "L3"}:
+            err(f"[一致性] provider {rel(p)} 的 trust_by_source_type.{k} 非法等级 {v}（仅允许 L1/L2/L3）")
     for f in d.get("known_gaps", []) or []:
         if f not in fields_def:
             err(f"[一致性] provider {rel(p)} 的 known_gaps 含未定义字段 {f}")
@@ -1107,9 +1277,9 @@ rule_anchors = {
     "judgment/framework.md": ["六类反证均无实质发现"],
     "judgment/README.md": ["六类反证检查清单"],
     "workflows/judgment/thesis_challenge.yaml": ["check_all_modes: true", "六类反证", "来源身份"],
-    "data/gateway.md": ["implausible_value", "指标级权限差异", "文档身份误召回", "已实测源优先"],
-    "data/semantic-fields.yaml": ["versioning", "retrieval_granularity"],
-    "policies/source-trust.md": ["文档身份校验", "指标级无权限"],
+    "data/gateway.md": ["implausible_value", "指标级权限差异", "文档身份误召回", "已实测源优先", "allow_l3_fallback", "auxiliary_l2_fields"],
+    "data/semantic-fields.yaml": ["versioning", "retrieval_granularity", "expected_source_type", "allow_l3_fallback"],
+    "policies/source-trust.md": ["文档身份校验", "指标级无权限", "allow_l3_fallback", "auxiliary_l2_fields"],
     "templates/periodic_report_memo.md": ["not_retrievable_sections"],
     "workflows/data-quality/cross_source_verify.yaml": ["单源降级"],
 }
@@ -2153,6 +2323,7 @@ print(f"FAMAS v2.0 校验 | 非隐藏文件 {len(non_dot_files)}（不含 .gitig
       f"| 模板 {len(templates)} | provider {len(glob.glob('data/providers/*.yaml'))}")
 print(f"{actual_check_groups} 组检查完成 | 错误 {len(errors)} | 警告 {len(warnings)} | "
       f"禁止词 {len(words)} 条（越界样例命中 {len(hits_bad)}）")
+print(f"可信度门控审计 | 外部 L1 字段 {l1_ext_total} 个：多源合格 {l1_ext_multi} · 单源 {l1_ext_single} · 零源 {l1_ext_zero}")
 for e in errors:
     print("  ERROR  ", e)
 for w in warnings:

@@ -6,6 +6,11 @@ priority: 25
 status: "公开资料显示 2026 年已开放研究类 MCP 工具集，面向机构客户"
 note: "含关键假设表等可回溯数据，是 v2.0 机构语料输入的重要来源；研报观点只作证据，不作结论"
 
+# 按来源类型分级：机构研究与政策解读通道，不含监管一手披露原文；结构化研报/宏观数据为 L2，政策解读与媒体转述为 L3
+trust_by_source_type:
+  structured_api: L2
+  second_hand_news: L3
+
 auth:
   recommended: "机构账号授权，按厂商文档在宿主客户端配置"
   token_location: "宿主客户端保管，本仓库不存放"

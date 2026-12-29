@@ -6,6 +6,10 @@ priority: 60
 status: "社区型结构化数据服务，提供 HTTP/SDK 与 MCP 形态接入"
 note: "免费起步组合的首选；积分/权限决定可调用接口范围"
 
+# 按来源类型分级：社区型结构化加工表，不含一手公告/定期报告原文披露通道，仅声明 structured_api: L2
+trust_by_source_type:
+  structured_api: L2
+
 auth:
   recommended: "注册取得 token，通过 stdio 型 MCP 的 env 传入"
   alternative: "HTTP 接口（由网关适配）"
