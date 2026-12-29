@@ -16,17 +16,14 @@ auth:
 
 capability_hints:
   - research_data
-  - assumption_tables
   - macro_data
-  - policy_interpretation
-  - industry_research
+  - policy_feed
 
 coverage:
   - research_reports
   - assumption_tables
   - policy_text
   - macro_rates
-  - style_index
 
 tool_names: "runtime-discovered via tools/list"
 endpoint: "见厂商官方接入文档，本文件不内置端点"

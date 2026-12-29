@@ -2,7 +2,7 @@
 id: ifind
 name: "同花顺 iFinD 金融 MCP"
 trust: L2
-priority: 10
+priority: 12
 status: "公开资料显示 2026 年已开放面向 AI 客户端的 MCP 服务"
 
 trust_by_source_type:
@@ -27,7 +27,6 @@ capability_hints:
   - macro_data
   - announcement_feed
   - news_announcements
-  - fee_data
 
 coverage:
   - fund_basic

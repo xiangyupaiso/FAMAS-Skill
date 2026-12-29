@@ -23,22 +23,17 @@ capability_hints:
   - bond_market
   - fx_market
   - research_data
-  - announcement_feed
-  - fund_analytics
 
 coverage:
   - fund_basic
-  - fee_schedule
   - fund_nav_history
   - index_quotes
   - holdings
   - scale_history
   - macro_rates
   - macro_fx
-  - policy_text
   - research_reports
   - assumption_tables
-  - manager_history
 
 tool_names: "runtime-discovered via tools/list"
 endpoint: "见厂商官方接入文档，本文件不内置端点"

@@ -17,10 +17,10 @@ jobs:
           python-version: "3.12"
 
       - name: Install dependencies
-        run: python -m pip install --upgrade pip pyyaml
+        run: python3 -m pip install --upgrade pip pyyaml
 
       - name: Run repository validator (strict)
-        run: python tools/validate.py --strict
+        run: python3 tools/validate.py --strict
 
       - name: Run report output gate (strict)
-        run: python tools/check_report.py --strict
+        run: python3 tools/check_report.py --strict
