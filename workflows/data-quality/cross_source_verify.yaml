@@ -5,26 +5,60 @@ category: data-quality
 intent: ["数据对不上", "两个平台数字不一样", "核对一下", "多源校验", "检查一下数据源"]
 inputs:
   fund_code: {type: string, required: false}
-  fields: {type: list, required: false, default: [], desc: "待校验语义字段；留空则做全字段轻量自检"}
+  fields: {type: list, required: false, default: [], desc: "待校验语义字段；留空且未指定 mode 时默认进入 lightweight 全字段轻量自检"}
   providers: {type: list, required: false, default: [], desc: "指定对比的数据源；留空则用全部已连接源"}
+  mode: {type: string, required: false, default: "auto", enum: ["auto", "lightweight", "targeted", "full"], desc: "执行模式：lightweight（首启轻量自检）/ targeted（按 fields 定向核验）/ full（全量 9 能力交叉核验）；auto 时 fields 为空走 lightweight，非空走 targeted"}
+  holdings: {type: list, required: false, default: [], desc: "组合持仓列表（代码与权重），用于 portfolio_view 核验"}
+  preference: {type: string, required: false, default: "", desc: "筛选偏好条件，用于 universe_scan 核验"}
+  scope: {type: string, required: false, default: "all", desc: "全市场筛选范围，用于 universe_scan 核验"}
+  report_type: {type: string, required: false, default: "", desc: "定期报告类型（quarterly / interim / annual），用于 periodic_report_reader 核验"}
+  report_period: {type: string, required: false, default: "", desc: "定期报告期（YYYYQn / YYYYH1 / YYYY），用于 periodic_report_reader 核验"}
+  as_of: {type: string, required: false, default: "", desc: "数据时点（YYYY-MM-DD）；留空取 $runtime.as_of"}
+  horizon: {type: number, required: false, default: 3, desc: "持有年限，用于 cost_model 费率与临界点核验"}
 defaults:
   light_mode_on_empty_fields: true
+  default_mode_empty_fields: "lightweight"
+  default_mode_nonempty_fields: "targeted"
   align_caliber_first: true
+  apply_numeric_tolerance: true
+  tolerance_policy: "policies/source-trust.md#三"
   list_all_conflicts: true
 steps:
-  - use: fund_profile
-    with: {fund_code: "$inputs.fund_code"}
-  - use: performance_metrics
-    with: {lookback: "1y"}
-  - use: relative_compare
-    with: {fund_codes: "[$inputs.fund_code]", dimensions: ["cost", "performance"]}
+  - conditional:
+      when: "$inputs.mode != 'lightweight' and ($inputs.mode == 'full' or $inputs.fields != []) and $inputs.fund_code != ''"
+      use: fund_profile
+      with: {fund_code: "$inputs.fund_code"}
+  - parallel:
+      - performance_metrics
+      - cost_model
+      - people
+      - relative_compare
+  - conditional:
+      when: "$inputs.mode != 'lightweight' and ($inputs.mode == 'full' or $inputs.as_of != '')"
+      use: macro_context
+      with: {as_of: "$inputs.as_of"}
+  - conditional:
+      when: "$inputs.mode != 'lightweight' and ($inputs.mode == 'full' or $inputs.preference != '')"
+      use: universe_scan
+      with: {preference: "$inputs.preference", scope: "$inputs.scope"}
+  - conditional:
+      when: "$inputs.mode != 'lightweight' and $inputs.holdings != []"
+      use: portfolio_view
+      with: {holdings: "$inputs.holdings"}
+  - conditional:
+      when: "$inputs.mode != 'lightweight' and ($inputs.mode == 'full' or ($inputs.report_type != '' and $inputs.report_period != ''))"
+      use: periodic_report_reader
+      with: {fund_code: "$inputs.fund_code", report_type: "$inputs.report_type", report_period: "$inputs.report_period"}
+  - use: devils_advocate
+    with: {upstream_blocks: "$steps"}
   - use: synthesis
     with: {lens: "risk", upstream_blocks: "$steps"}
 render: decision_memo
 notes:
-  - "把'权威'变成可验证能力：先核对口径（周期/复权/单位/份额类别/报告期），口径不同不算冲突"
-  - "口径一致仍不一致 -> 写入 envelope.source_conflicts，列全部来源的值、时点、等级，不静默取一个"
-  - "轻量模式（fields 为空）用于 SETUP.md 第 5 节首启自检：只输出已连接源、可用字段、待补字段、映射冲突"
-  - "关键结论所依赖字段存在未解释分歧时命中一票否决，标注'前提不成立'"
+  - "双模式入口：mode 为 lightweight 或 auto 且 fields 为空时进入轻量模式，遵循 core/orchestrator.md 第 8 条跳过全部重型取数步骤，仅用于 SETUP.md 第 5 节首启自检（输出已连接源、全部 38 个语义字段覆盖清单、待补字段、映射冲突）"
+  - "非轻量模式（targeted / full）：按输入条件并行调用全部 9 个事实能力，覆盖 data/semantic-fields.yaml 全部 38/38 个语义字段；缺少可选入参（如 holdings、preference、report_type/report_period）时按 core/orchestrator.md 第 7 条记为合法 noop 并说明跳过原因"
+  - "把'权威'变成可验证能力：先核对口径（周期/复权/单位/份额类别/报告期），口径不同不算冲突；口径一致时先按 policies/source-trust.md 第三节数值容差阈值过滤浮点与舍入差异，容差内保留来源标注且不触发一票否决"
+  - "超出容差阈值仍不一致 -> 写入结构化 envelope.source_conflicts（含 field / caliber / conflict_type / sources / tolerance_applied / resolution），列全部来源的值、时点、等级，不静默取一个"
+  - "关键结论所依赖字段存在未解释超容差分歧时命中一票否决，标注'前提不成立'"
   - "**单源降级**：仅 1 个已连接源时，不做『跨源一致性』结论，改做同源内部一致性校验——① 带窗口 vs 无窗口的重复指标 ② 结构化值 vs 一手文档原文（单位/量级） ③ 可加总明细 vs 派生汇总值；分歧写入 envelope.source_conflicts 并标 same_source_conflict，不得表述为多源交叉验证通过"
-  - "文档片段须先做 document_title_match 校验；跨文档误召回单列 rejected_cross_document，命中否决项结论判 invalid"
+  - "文档片段须先做 document_title_match 校验；跨文档误召回、单位错标、口径未明、基准变更、明显异常值分别写入 envelope.data_quality_flags（rejected_cross_document / unit_mismatch / unverified_metric / benchmark_version_break / implausible_value），命中 cross_document_recall 否决项结论判 invalid"

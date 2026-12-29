@@ -129,12 +129,16 @@ for p in sorted(glob.glob("workflows/**/*.yaml", recursive=True)):
 all_inputs = {k for d in workflows.values() for k in (d.get("inputs") or {})}
 
 # ---------- 3 模板占位符 ----------
-loopvars = {"f", "h", "r", "a", "x", "s", "i", "level"}
+loopvars = {"f", "h", "r", "a", "x", "s", "i", "level", "c", "q"}
 envelope_allowed = envelope_props | all_inputs | {"inputs", "alerts"}
 for p in sorted(glob.glob("templates/*.md")):
     if p.endswith("_render.md"):
         continue
     txt = Path(p).read_text(encoding="utf-8")
+    if "envelope.source_conflicts" not in txt:
+        err(f"[模板] {rel(p)}: 缺少 envelope.source_conflicts 渲染")
+    if "envelope.data_quality_flags" not in txt:
+        err(f"[模板] {rel(p)}: 缺少 envelope.data_quality_flags 渲染")
     for raw in re.findall(r"\{\{\s*([^}]+?)\s*\}\}", txt):
         expr = raw.split("|")[0].strip()
         if expr == "fixed_disclaimer":
@@ -244,6 +248,13 @@ for wid, d in workflows.items():
         err(f"[编排] {wid} 展开后含 {n_syn} 个 synthesis（include 抑制规则失效）")
     if n_syn == 1 and exp_uses[-1] != "synthesis":
         err(f"[编排] {wid} 展开后 synthesis 不是最后一步")
+    if "synthesis" in exp_uses:
+        if "devils_advocate" not in exp_uses:
+            err(f"[编排] {wid} 含 synthesis 但未前置 devils_advocate")
+        else:
+            syn_idx = exp_uses.index("synthesis")
+            if all(i > syn_idx for i, u in enumerate(exp_uses) if u == "devils_advocate"):
+                err(f"[编排] {wid} 展开后 devils_advocate 排在 synthesis 之后")
 
 # ---------- 5 字段覆盖 ----------
 covered: set[str] = set()
@@ -254,7 +265,11 @@ assumption_driven = {
     f for f, meta in fields_def.items()
     if isinstance(meta, dict) and meta.get("source_type") == "assumption-driven"
 }
-for f in sorted(needed - covered - assumption_driven):
+user_supplied = {
+    f for f, meta in fields_def.items()
+    if isinstance(meta, dict) and "user_input" in (meta.get("provider_hints") or [])
+}
+for f in sorted(needed - covered - assumption_driven - user_supplied):
     err(f"[覆盖] 语义字段 {f} 无任何 provider 声明覆盖，且未标 assumption-driven")
 for f in sorted(assumption_driven):
     if "assumptions" not in Path("capabilities/cost_model.md").read_text(encoding="utf-8"):
@@ -323,6 +338,38 @@ for p in sorted(glob.glob("data/providers/*.yaml")):
         if f not in fields_def:
             err(f"[一致性] provider {rel(p)} 的 known_gaps 含未定义字段 {f}")
 
+defs = contract.get("$defs", {}) if isinstance(contract, dict) else {}
+env_props_obj = (contract.get("envelope", {}) or {}).get("properties", {}) if isinstance(contract, dict) else {}
+sc_def = defs.get("source_conflict")
+if not isinstance(sc_def, dict):
+    err("[一致性] contracts/famas.contract.json 缺少 $defs.source_conflict 定义")
+else:
+    sc_req = set(sc_def.get("required", []))
+    for k in ("field", "caliber", "conflict_type", "sources", "tolerance_applied", "resolution"):
+        if k not in sc_req:
+            err(f"[一致性] $defs.source_conflict.required 缺少 {k}")
+    ct_enum = set(((sc_def.get("properties") or {}).get("conflict_type") or {}).get("enum", []))
+    for ct in ("multi_source_conflict", "same_source_conflict", "unit_mismatch", "benchmark_version_break"):
+        if ct not in ct_enum:
+            err(f"[一致性] $defs.source_conflict.conflict_type 缺少枚举值 {ct}")
+if ((env_props_obj.get("source_conflicts") or {}).get("items") or {}).get("$ref") != "#/$defs/source_conflict":
+    err("[一致性] envelope.source_conflicts 未绑定 #/$defs/source_conflict")
+
+dqf_def = defs.get("data_quality_flag")
+if not isinstance(dqf_def, dict):
+    err("[一致性] contracts/famas.contract.json 缺少 $defs.data_quality_flag 定义")
+else:
+    dqf_req = set(dqf_def.get("required", []))
+    for k in ("flag_type", "field", "detail", "action_taken"):
+        if k not in dqf_req:
+            err(f"[一致性] $defs.data_quality_flag.required 缺少 {k}")
+    ft_enum = set(((dqf_def.get("properties") or {}).get("flag_type") or {}).get("enum", []))
+    for ft in ("unit_mismatch", "unverified_metric", "rejected_cross_document", "benchmark_version_break", "implausible_value"):
+        if ft not in ft_enum:
+            err(f"[一致性] $defs.data_quality_flag.flag_type 缺少枚举值 {ft}")
+if ((env_props_obj.get("data_quality_flags") or {}).get("items") or {}).get("$ref") != "#/$defs/data_quality_flag":
+    err("[一致性] envelope.data_quality_flags 未绑定 #/$defs/data_quality_flag")
+
 rule_anchors = {
     "judgment/veto-rules.yaml": ["cross_document_recall", "benchmark_version_change"],
     "capabilities/periodic_report_reader.md": ["document_title_match", "rejected_cross_document"],
@@ -330,9 +377,11 @@ rule_anchors = {
     "capabilities/performance_metrics.md": ["基准版本核对"],
     "data/gateway.md": ["implausible_value", "指标级权限差异", "文档身份误召回"],
     "data/semantic-fields.yaml": ["versioning", "retrieval_granularity"],
-    "policies/source-trust.md": ["文档身份校验", "指标级无权限"],
+    "policies/source-trust.md": ["文档身份校验", "指标级无权限", "数值容差阈值表", "0.0001", "0.05", "0.01", "0.1%"],
+    "templates/_render.md": ["source_conflicts", "data_quality_flags"],
     "templates/periodic_report_memo.md": ["not_retrievable_sections"],
-    "workflows/data-quality/cross_source_verify.yaml": ["单源降级"],
+    "workflows/data-quality/cross_source_verify.yaml": ["单源降级", "lightweight", "full", "periodic_report_reader", "devils_advocate"],
+    "workflows/data-quality/provenance_audit.yaml": ["periodic_report_reader", "devils_advocate", "cross_document_recall"],
 }
 for p, needles in rule_anchors.items():
     txt = Path(p).read_text(encoding="utf-8")

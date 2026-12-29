@@ -23,7 +23,7 @@ capabilities:
     summary: "基金档案：投资范围、业绩基准、条款、持有人结构、份额类别"
     inputs: [fund_code]
     outputs: [fund_profile]
-    requires: [fund_basic, benchmark, fee_schedule, holder_structure, fund_announcements, fund_classification]
+    requires: [fund_basic, benchmark, fee_schedule, holder_structure, fund_announcements, fund_classification, corporate_actions, dividend_history]
     trust_min: L1
     cache_ttl: "7d"
     parallel_safe: true
@@ -34,7 +34,7 @@ capabilities:
     summary: "业绩与风险：收益、回撤、夏普/卡玛、行业归因、风格漂移"
     inputs: [fund_code, lookback]
     outputs: [performance_metrics]
-    requires: [fund_nav_history, index_quotes, holdings, benchmark, turnover_history]
+    requires: [fund_nav_history, fund_nav, index_quotes, holdings, benchmark, turnover_history]
     trust_min: L2
     cache_ttl: "1d"
     parallel_safe: true
@@ -67,7 +67,7 @@ capabilities:
     summary: "宏观环境：利率、汇率、风格强度、政策文本，不预测方向"
     inputs: [as_of]
     outputs: [macro_context]
-    requires: [macro_rates, macro_fx, style_index, policy_text, research_reports]
+    requires: [macro_rates, macro_fx, style_index, policy_text, research_reports, assumption_tables]
     trust_min: L2
     cache_ttl: "1d"
     parallel_safe: true
@@ -89,7 +89,7 @@ capabilities:
     summary: "横向对比：收益风险、重合度、费率差、经理稳定性"
     inputs: [fund_codes]
     outputs: [relative_compare]
-    requires: [fund_nav_history, holdings, fee_schedule, manager_roster]
+    requires: [fund_nav_history, peer_nav, holdings, fee_schedule, manager_roster]
     trust_min: L2
     cache_ttl: "1d"
     parallel_safe: true
@@ -100,7 +100,7 @@ capabilities:
     summary: "组合视角：资产配比、集中度、隐性相关性、穿透后真实敞口"
     inputs: [holdings]
     outputs: [portfolio_view]
-    requires: [holdings, fund_classification, fund_nav_history, index_quotes]
+    requires: [holdings, portfolio_input, fund_classification, fund_nav_history, index_quotes]
     trust_min: L2
     cache_ttl: "1d"
     parallel_safe: true

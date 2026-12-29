@@ -53,9 +53,30 @@
 | 3 年总持有成本 | {{ cost_model.tcr_3y.value }} | {{ provenance(cost_model.tcr_3y) }} |
 | 宏观适配参考 | {{ macro_context.strategy_exposure_table }} | {{ provenance(macro_context.bond_10y) }} |
 
-### 七、数据缺口与来源分歧
+### 七、数据缺口、来源分歧与质量标记
 - 未取到字段：{{ envelope.missing_fields }}
-- 来源分歧：{{ envelope.source_conflicts }}
+
+#### 来源分歧
+{% if envelope.source_conflicts %}
+| 字段 | 口径 | 冲突类型 | 各来源取值（来源 / 时点 / 等级） | 容差判定 | 处置 |
+|---|---|---|---|---|---|
+{% for c in envelope.source_conflicts %}
+| {{ c.field }} | {{ c.caliber }} | {{ c.conflict_type }} | {{ c.sources }} | {{ c.tolerance_applied }} | {{ c.resolution }} |
+{% endfor %}
+{% else %}
+无分歧
+{% endif %}
+
+#### 数据质量标记（`data_quality_flags`）
+{% if envelope.data_quality_flags %}
+| 标记类型 | 字段 | 说明 | 处置动作 |
+|---|---|---|---|
+{% for q in envelope.data_quality_flags %}
+| {{ q.flag_type }} | {{ q.field }} | {{ q.detail }} | {{ q.action_taken }} |
+{% endfor %}
+{% else %}
+无质量标记
+{% endif %}
 
 ---
 {{ fixed_disclaimer }}
