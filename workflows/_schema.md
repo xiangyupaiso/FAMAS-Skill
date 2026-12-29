@@ -49,9 +49,9 @@
 6. `include` 展开后不得成环
 7. 阈值类参数一律放 `defaults`，便于用户覆盖，不硬编码在条件表达式里
 8. 条件表达式只允许简单比较与逻辑组合，不执行任意代码
-9. `devils_advocate` 若在 DAG 中出现，必须在 `synthesis` 之前；含 `synthesis` 的判断型工作流应前置反证引擎，纯计算型可只走事实层
+9. 凡包含 `synthesis` 的工作流必须在 `synthesis` 之前显式声明 `devils_advocate`；仅走事实层的工作流不得包含 `synthesis`
 10. 判断层工作流的 `render` 必须能呈现四段式与置信度上限
-11. `include` 展开时，被调用工作流的 `synthesis` 与 `render` 自动跳过（见 `core/orchestrator.md` 第 10 条），保证全 DAG 至多一个综合层
+11. `include` 展开时，被调用工作流的 `devils_advocate`、`synthesis` 与 `render` 自动跳过（见 `core/orchestrator.md` 第 10 条），保证全 DAG 至多一个 `devils_advocate` 与一个 `synthesis`
 
 ## 临时拼装
 

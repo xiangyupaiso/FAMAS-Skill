@@ -12,7 +12,7 @@ FAMAS v2.0 一致性校验器
   1 语法        所有 YAML / JSON 可解析
   2 引用        能力注册 → 契约块 / 语义字段 / 能力文件；provider coverage
   3 模板        模板占位符 → 契约字段；envelope 引用 → 契约/工作流 inputs
-  4 编排        include 展开（含 synthesis 抑制）、环检测、判断层顺序、render 存在
+  4 编排        include 展开（含 devils_advocate / synthesis 抑制）、环检测、判断层顺序、render 存在
   5 覆盖        能力所需语义字段的 provider 覆盖（assumption-driven 允许豁免）
   6 文档        markdown 相对链接、固定免责声明、版本号一致性
   7 合规闸      禁止词表能拦截越界样例且不误杀合规样例
@@ -216,9 +216,9 @@ def expand(wid: str, stack: tuple[str, ...]) -> list[dict]:
                 seq.extend(expand(target, stack + (wid,)))
         if "include" not in s:
             seq.append(s)
-    # 被 include 的子工作流：抑制 synthesis，只保留事实/判断层步骤
+    # 被 include 的子工作流：抑制 devils_advocate 与 synthesis，只保留事实层步骤
     if stack:
-        seq = [s for s in seq if s.get("use") != "synthesis"]
+        seq = [s for s in seq if s.get("use") not in {"devils_advocate", "synthesis"}]
     return seq
 
 
@@ -232,18 +232,28 @@ for wid, d in workflows.items():
     for u in uses:
         if u not in cap_ids:
             err(f"[编排] {wid} 引用未登记能力: {u}")
-    if "synthesis" in uses and uses[-1] != "synthesis":
-        err(f"[编排] {wid} 的 synthesis 不是最后一个业务步骤")
-    if "devils_advocate" in uses and "synthesis" in uses:
-        if uses.index("devils_advocate") > uses.index("synthesis"):
+    if "synthesis" in uses:
+        if uses[-1] != "synthesis":
+            err(f"[编排] {wid} 的 synthesis 不是最后一个业务步骤")
+        if "devils_advocate" not in uses:
+            err(f"[编排] {wid} 调用了 synthesis 但缺少前置 devils_advocate")
+        elif uses.index("devils_advocate") > uses.index("synthesis"):
             err(f"[编排] {wid} 的 devils_advocate 排在 synthesis 之后")
     expanded = expand(wid, ())
     exp_uses = [u for u in collect_uses(expanded) if u != "noop"]
+    n_da = exp_uses.count("devils_advocate")
     n_syn = exp_uses.count("synthesis")
+    if n_da > 1:
+        err(f"[编排] {wid} 展开后含 {n_da} 个 devils_advocate（include 抑制规则失效）")
     if n_syn > 1:
         err(f"[编排] {wid} 展开后含 {n_syn} 个 synthesis（include 抑制规则失效）")
     if n_syn == 1 and exp_uses[-1] != "synthesis":
         err(f"[编排] {wid} 展开后 synthesis 不是最后一步")
+    if n_syn >= 1:
+        if n_da == 0:
+            err(f"[编排] {wid} 展开后调用了 synthesis 但缺少前置 devils_advocate")
+        elif exp_uses.index("devils_advocate") > exp_uses.index("synthesis"):
+            err(f"[编排] {wid} 展开后 devils_advocate 排在 synthesis 之后")
 
 # ---------- 5 字段覆盖 ----------
 covered: set[str] = set()
