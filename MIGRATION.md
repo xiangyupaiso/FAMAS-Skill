@@ -217,3 +217,16 @@ Codex / TRAE 无需命令，直接自然语言；`core/router.md` 统一判定�
 
 **验证**：`validate.py` 常规与 `--strict` 均 0 错误 0 警告；`check_report.py` 对 3 份首跑产物 0 错误 0 警告。负向测试注入 5 个缺陷，`validate.py` 报 4 条 ERROR、`check_report.py` 命中 4 个禁止词，均退出码 1；另单独验证 provider 声明冲突规则可精确命中。v1 目录全程未改动。
 
+---
+
+## 12. 模板合规标题改写与输出闸加固（v2.0-r3）
+
+1. **模板自误伤修复**：改写 `templates/decision_memo.md`、`templates/rating_card.md`、`templates/screening_report.md`、`templates/_render.md` 中的否定式含「推荐」标题与规则措辞，避免模板渲染产物触发禁止词自误伤。
+2. **禁止词表补齐（规则 C3）**：按 `policies/compliance.md` 第三节要求，在 `policies/forbidden-words.txt` 新增 `建议配置`（共 28 条），使规则 C3 在 `tools/check_report.py` 中可执行落地。
+3. **输出闸规则加固（`tools/check_report.py`）**：
+   - 收紧 `strip_meta()`：仅豁免报告末尾有界合规检查清单段内的 `C1`–`C8` 检查项，阻断正文 `C1` 行或任意 `compliance-meta` 注释块绕过扫描。
+   - 放开时间口径正则：不再硬编码 `2025-`/`2026-` 与字面量 `YYYYQ`，支持任意四位年份 ISO 日期、季度/半年度标记（如 `2027Q1`、`2026H1`）及中文日期标记。
+   - 精确化结论强度校验：仅在 `confidence_cap` 或 `本轮结论强度` 为 `weak` / `invalid` 时拦截星级与适配度分档，消除对 `strong` 报告的误报并补齐 `invalid` 拦截。
+4. **单元测试**：新增 `tests/test_check_report.py`，覆盖 `tools/check_report.py` 全规则正负用例及 7 份模板渲染样例的 `--strict` 验证。
+
+
