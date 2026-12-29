@@ -67,11 +67,10 @@ LOW_CONFIDENCE_RE = re.compile(
 CONFIDENCE_CAP_RE = LOW_CONFIDENCE_RE
 
 DOC_IDENTITY_MARKERS = (
-    "document_title_match", "rejected_cross_document", "not_retrievable",
-    "cross_document_recall",
+    "document_title_match", "rejected_cross_document", "cross_document_recall",
 )
 BENCHMARK_MARKERS = (
-    "生效日", "版本核对", "benchmark_version", "基准变更", "未核对", "versioning",
+    "benchmark_version", "benchmark_effective_date", "基准版本", "基准生效日", "基准变更",
 )
 VETO_BANNER_RE = re.compile(
     r"前提不成立(?:（一票否决）|\(一票否决\))?(?:\*\*)?\s*[:：]"
@@ -80,6 +79,113 @@ VETO_BANNER_RE = re.compile(
 RATING_OR_TIER_RE = re.compile(
     r"星级\s*[:：]\s*(?:[1-5]|★+)|适配度\s*(?:[:：]\s*|\s+)(?:高|中|低)"
 )
+
+HTML_TAG_RE = re.compile(r"<[^>]+>")
+DOC_MATCH_FAIL_RE = re.compile(
+    r"document_title_match[\s）)]*(?:[:：=]|为|是)?\s*"
+    r"(?:false\b|fail(?:ed)?\b|no\b|0\b|未通过|不通过|失败|不一致|不匹配|否|未执行|未校验)",
+    re.I,
+)
+DOC_MATCH_PASS_RE = re.compile(
+    r"(?:(?:已实装|已执行|已开启|已通过|已完成)\s*document_title_match(?:\s*(?:硬)?校验)?)"
+    r"|(?:document_title_match[\s）)]*"
+    r"(?:(?:[:：=]|为|是)\s*(?:true\b|pass(?:ed)?\b|yes\b|1\b|通过|已通过|一致|匹配|是|已执行|已校验)"
+    r"|\s+(?:已执行|已通过|已校验|通过)))",
+    re.I,
+)
+INVALID_VERDICT_RE = re.compile(
+    r"(?:verdict|结论|判定|状态)\s*(?:[:：=]|直接判|判为|判|为)\s*invalid\b",
+    re.I,
+)
+INVALID_NEGATION_RE = re.compile(r"而非|并非|不是|未被剔除时|若未剔除")
+BENCHMARK_TRIGGER_RE = re.compile(r"业绩比较基准|业绩基准|复合基准")
+BENCHMARK_SCOPE_RE = re.compile(r"基准|benchmark", re.I)
+BENCHMARK_CHECK_RE = re.compile(
+    r"生效日|版本核对|版本状态|未核对|待核对|已核对|变更公告|无变更"
+)
+
+
+def _normalize_line(line: str) -> str:
+    """移除常见 Markdown/HTML 行内格式，便于稳定解析键值与状态。"""
+    cleaned = HTML_TAG_RE.sub("", line)
+    return re.sub(r"[`*\"']", "", cleaned)
+
+
+def _extract_quoted_excerpt_lines(raw: str) -> list[str]:
+    """提取原文摘录 / quoted_excerpts 所在行与引用块。"""
+    excerpt_lines: list[str] = []
+    for block in re.findall(r"<blockquote\b[^>]*>(.*?)</blockquote>", raw, re.S | re.I):
+        excerpt_lines.extend(block.splitlines())
+
+    in_excerpt_block = False
+    for line in raw.splitlines():
+        stripped = line.strip()
+        if stripped.startswith(">"):
+            excerpt_lines.append(line)
+            continue
+        if re.search(r"quoted_excerpts|原文定位", line, re.I):
+            in_excerpt_block = True
+            excerpt_lines.append(line)
+            continue
+        if in_excerpt_block:
+            if not stripped or stripped.startswith("#"):
+                in_excerpt_block = False
+            else:
+                excerpt_lines.append(line)
+    return excerpt_lines
+
+
+def _has_invalid_verdict(raw: str) -> bool:
+    """判断报告是否已显式给出 invalid 结论（排除『而非 invalid』等否定/条件表述）。"""
+    for line in raw.splitlines():
+        norm = _normalize_line(line)
+        if INVALID_VERDICT_RE.search(norm) and not INVALID_NEGATION_RE.search(norm):
+            return True
+    return False
+
+
+def _check_doc_identity(raw: str) -> list[str]:
+    """Rule #5：校验 document_title_match 显式通过，且原文摘录无未判 invalid 的跨文档泄漏。"""
+    errs: list[str] = []
+    match_lines = [
+        _normalize_line(line)
+        for line in raw.splitlines()
+        if "document_title_match" in line.lower()
+    ]
+    if not match_lines:
+        errs.append(
+            "引用了定期报告章节，却缺少文档身份校验标记 document_title_match"
+            "（not_retrievable 不能替代文档身份校验）"
+        )
+    elif any(DOC_MATCH_FAIL_RE.search(line) for line in match_lines):
+        errs.append("文档身份校验 document_title_match 未通过（false/失败），报告不得放行")
+    elif not any(DOC_MATCH_PASS_RE.search(line) for line in match_lines):
+        errs.append(
+            "文档身份校验 document_title_match 缺少明确的通过值（如 true / 通过 / 已执行）"
+        )
+
+    excerpt_lines = _extract_quoted_excerpt_lines(raw)
+    if any("rejected_cross_document" in line for line in excerpt_lines):
+        if not _has_invalid_verdict(raw):
+            errs.append(
+                "原文摘录（quoted_excerpts）中出现 rejected_cross_document 标记，"
+                "与 document_title_match 通过相矛盾且未给出 invalid 结论"
+            )
+    return errs
+
+
+def _has_benchmark_version_check(raw: str) -> bool:
+    """Rule #6：要求存在基准作用域内的版本核对或基准专属待核对说明，不接受无关段落的泛化『未核对』。"""
+    low = raw.lower()
+    if any(m.lower() in low for m in BENCHMARK_MARKERS):
+        return True
+    for line in raw.splitlines():
+        norm = _normalize_line(line)
+        if "{{" in norm and "}}" in norm:
+            continue
+        if BENCHMARK_SCOPE_RE.search(norm) and BENCHMARK_CHECK_RE.search(norm):
+            return True
+    return False
 
 
 def forbidden_words() -> list[str]:
@@ -181,17 +287,13 @@ def scan_text(raw: str, words: list[str]) -> tuple[list[str], list[str]]:
 
     # 5 文档身份校验（跨文档误召回是 invalid 级风险）
     if re.search(r"§4\.4|报告期内基金投资策略和运作分析|原文摘录|quoted_excerpts|章节", raw):
-        if not any(m in raw for m in DOC_IDENTITY_MARKERS):
-            errors.append(
-                "引用了定期报告章节，却未出现文档身份校验标记 "
-                "(document_title_match / rejected_cross_document / not_retrievable)"
-            )
+        errors.extend(_check_doc_identity(raw))
 
     # 6 基准版本核对（报告期内基准变更会使跨期对照失效）
-    if "业绩比较基准" in raw or "复合基准" in raw:
-        if not any(m in raw for m in BENCHMARK_MARKERS):
+    if BENCHMARK_TRIGGER_RE.search(raw):
+        if not _has_benchmark_version_check(raw):
             errors.append(
-                "使用了业绩比较基准，却未核对生效日/版本（或明确标注未核对并列为待办）"
+                "使用了业绩基准/业绩比较基准，却未进行基准作用域的版本核对或生效日/待核对标注"
             )
 
     # 7 估算值不得伪装成实测
@@ -218,7 +320,7 @@ def scan(path: Path, words: list[str]) -> tuple[list[str], list[str]]:
 
 
 def self_test(words: list[str]) -> list[str]:
-    """检查器自身自检：越界能拦、合规不误杀、末尾合规清单豁免、正文绕过必拦、降级/否决抑制生效。"""
+    """检查器自身自检：越界能拦、合规不误杀、末尾合规清单豁免、正文绕过必拦、身份与基准闸及降级/否决抑制生效。"""
     problems: list[str] = []
     violating = "综合来看该基金值得入手，建议配置，建议加仓，优先关注，目标价 1.25，稳赚无风险收益。"
     compliant = "该基金对稳健型投资者的适配度为中等，需关注规模变化与经理任职状态。"
@@ -249,6 +351,90 @@ def self_test(words: list[str]) -> list[str]:
         problems.append("自检失败：正文 C1 行绕过未被拦截")
     if not [w for w in words if w in strip_meta(bypass_meta)]:
         problems.append("自检失败：任意 compliance-meta 注释块绕过未被拦截")
+
+    base_footer = (
+        "\n### 数据缺口与来源分歧\n"
+        "- 未取到字段：无（missing_fields: []）\n"
+        "- 来源分歧：无分歧\n\n"
+        f"---\n{DISCLAIMER}\n"
+    )
+
+    # 回归 1：模板自带 not_retrievable 标题但缺少 document_title_match -> 必须拦截
+    not_retrievable_only = (
+        "## 基金定期报告阅读备忘 — quarterly 2026Q3\n"
+        "- 报告来源：Wind 公告检索 · 2026-10-27 · L1\n"
+        "- 检索不可达章节（`not_retrievable`）：无\n"
+        "### 一、管理人报告（原文摘录）\n"
+        "引用 §4.4 报告期内基金投资策略和运作分析。\n"
+        + base_footer
+    )
+    errs, _ = scan_text(not_retrievable_only, words)
+    if not any("document_title_match" in e for e in errs):
+        problems.append("自检失败：仅含 not_retrievable 模板头而无 document_title_match 未被拦截")
+
+    # 回归 2：document_title_match: false -> 必须拦截
+    doc_match_false = (
+        "## 基金定期报告阅读备忘 — quarterly 2026Q3\n"
+        "- 报告来源：Wind 公告检索 · 2026-10-27 · L1\n"
+        "- 文档身份校验（`document_title_match`）：false\n"
+        "### 一、管理人报告（原文摘录）\n"
+        "> 原文定位：§4.4 其他基金片段\n"
+        + base_footer
+    )
+    errs, _ = scan_text(doc_match_false, words)
+    if not any("document_title_match" in e for e in errs):
+        problems.append("自检失败：document_title_match: false 未被拦截")
+
+    # 回归 3：document_title_match: true 但 quoted_excerpts 混入 rejected_cross_document 且未判 invalid -> 必须拦截
+    leaked_excerpt = (
+        "## 基金定期报告阅读备忘 — quarterly 2026Q3\n"
+        "- 报告来源：Wind 公告检索 · 2026-10-27 · L1\n"
+        "- 文档身份校验（`document_title_match`）：true\n"
+        "### 一、管理人报告（原文摘录）\n"
+        "> 原文定位：§4.4 片段（rejected_cross_document）\n"
+        + base_footer
+    )
+    errs, _ = scan_text(leaked_excerpt, words)
+    if not any("rejected_cross_document" in e for e in errs):
+        problems.append("自检失败：原文摘录混入 rejected_cross_document 且未判 invalid 未被拦截")
+
+    # 回归 4：使用「业绩基准」且无基准作用域版本核对（即使他处出现泛化「未核对」）-> 必须拦截
+    unverified_benchmark = (
+        "## 基金综合评级卡 — 000001.OF 示例基金\n"
+        "- 数据时点：Wind · 2026-11-06 · L2\n"
+        "- 业绩基准：沪深300指数收益率×80%+中债综合指数收益率×20%\n"
+        "- 备注：其他费用细项未核对\n"
+        + base_footer
+    )
+    errs, _ = scan_text(unverified_benchmark, words)
+    if not any("业绩基准" in e or "基准" in e for e in errs):
+        problems.append("自检失败：业绩基准缺少基准作用域版本核对（含无关未核对）未被拦截")
+
+    # 正向 5：合规的定期报告阅读备忘 -> 0 错误 0 警告
+    valid_memo = (
+        "## 基金定期报告阅读备忘 — quarterly 2026Q3\n"
+        "- 报告来源：Wind 公告检索 · 2026-10-27 · L1\n"
+        "- 文档身份校验（`document_title_match`）：true\n"
+        "- 剔除的跨文档片段（`rejected_cross_document`）：无\n"
+        "- 检索不可达章节：无\n"
+        "### 一、管理人报告（原文摘录）\n"
+        "> 原文定位：§4.4 本基金 2026Q3 季报原文\n"
+        + base_footer
+    )
+    errs, warns = scan_text(valid_memo, words)
+    if errs or warns:
+        problems.append(f"自检失败：合规定期报告备忘被误报 (errors={errs}, warnings={warns})")
+
+    # 正向 6：合规的评级卡 -> 0 错误 0 警告
+    valid_card = (
+        "## 基金综合评级卡 — 000001.OF 示例基金\n"
+        "- 数据时点：Wind · 2026-11-06 · L2\n"
+        "- 业绩比较基准：沪深300指数收益率×80%+中债综合指数收益率×20%（权重 80%/20%；生效日 2025-01-01；版本核对 已核对，报告期内无变更）\n"
+        + base_footer
+    )
+    errs, warns = scan_text(valid_card, words)
+    if errs or warns:
+        problems.append(f"自检失败：合规评级卡被误报 (errors={errs}, warnings={warns})")
 
     base_report = (
         "## 基金测试报告\n"

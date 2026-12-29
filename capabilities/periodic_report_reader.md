@@ -33,11 +33,11 @@ v2.0 只把定期报告当作 `holdings` 的来源，缺了「读报告」这一
 1 `document_title_match`：校验 title 含目标基金全称或简称；纯代码型片段需有其他字段能唯一定位主体
 2 校验报告类型（季度/中期/年度）与报告期（YYYYQn / YYYYH1 / YYYY）与 inputs 一致
 3 校验披露日期与 release_date 一致；同一标题多版本时取最新且标注版本
-4 任一不匹配 -> 标 rejected_cross_document，整条丢弃，写入 not_retrievable_sections 的伴随说明
+4 任一不匹配 -> 标 rejected_cross_document，整条丢弃并写入 periodic_report.rejected_cross_document（不再混入 not_retrievable_sections；目标章节仍未命中时另行记入 not_retrievable_sections）
 5 禁止用同管理人、同主题、名称相近基金（如"XX蓝筹精选"）的章节替代
 ```
 
-命中 `judgment/veto-rules.yaml#cross_document_recall` 且未剔除 → 结论判 `invalid`。
+仅当标题不匹配片段未剔除并混入 `periodic_report.quoted_excerpts` 或事实块时，命中 `judgment/veto-rules.yaml#cross_document_recall`，结论判 `invalid`；已按第 4 步整条丢弃并记录到 `rejected_cross_document` 的不判 `invalid`。
 
 ## 阅读口径
 
@@ -52,11 +52,11 @@ v2.0 只把定期报告当作 `holdings` 的来源，缺了「读报告」这一
 
 ## 输出要求
 
-- 结构化输出 `periodic_report` 块；每项带 `source`、`as_of`、`confidence`、`release_date`、章节定位
-- 每个 `quoted_excerpts` 条目含 `section`、`text`、`page_or_para`
+- 结构化输出 `periodic_report` 块；每项带 `source`、`as_of`、`confidence`、`release_date`、章节定位，并显式输出 `document_title_match` 与 `rejected_cross_document`
+- 每个 `quoted_excerpts` 条目含 `section`、`text`、`page_or_para`、`source_title`、`document_title_match`
 - 未披露章节标 `status: "not_disclosed"`，**不得留空、不得推测**
 - **目标文档章节未命中时标 `status: "not_retrievable"` 并写入 `not_retrievable_sections`**：章节内容本身可能可检索，但目标基金/目标报告期的该章节未返回，属于检索排序与覆盖边界，不是披露义务边界。二者必须分开记录，禁止把 `not_retrievable` 写成"未披露"，也禁止用基金合同里的策略描述替代报告期内的运作说明
-- **标题不匹配的章节一律标 `rejected_cross_document` 并整条丢弃**：同管理人、名称相近、同报告期的其他基金章节不得作为本基金证据；已误写入事实块则命中 `cross_document_recall`，结论判 `invalid` 并退回重做
+- **标题不匹配的章节一律标 `rejected_cross_document`、整条丢弃并写入 `periodic_report.rejected_cross_document`**：同管理人、名称相近、同报告期的其他基金章节不得作为本基金证据；未进入事实块时不判 `invalid`，若未剔除而混入 `quoted_excerpts` 或事实块则命中 `cross_document_recall`，结论判 `invalid` 并退回重做
 - `not_retrievable` / `rejected_cross_document` 涉及的对照项（说的 vs 做的、上期说的 vs 本期做的）直接标记"无法对照"，并把对应字段列入 `missing_fields`；依赖它的结论强度由 `devils_advocate` 下调
 - `clause_consistency_findings` 只列「条款原文 / 观测值 / 是否落在约束内」，不写"违规"等定性判断；**条款分母与观测分母不一致时标 `分母口径不一致，不判定`**，不得直接比较
 

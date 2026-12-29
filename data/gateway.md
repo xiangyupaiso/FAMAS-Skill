@@ -74,8 +74,8 @@
 | 复合基准替代 | 合同基准为多指数加权时，**不得用其中一个指数快照替代**；优先取数据源给出的复合基准整体表现，单指数只作市场环境补充并标注权重 |
 | 章节检索不可达 | 文档级检索只能取到部分片段时，缺章节标 `not_retrievable`（见 `capabilities/periodic_report_reader.md`），不得与 `not_disclosed` 混用 |
 | 休市日快照 | 非交易日的行情快照字段（如「交易状态：正常交易中」）是最近交易收盘时点的状态，必须标注快照时间与休市，不得表述为当前盘中 |
-| **文档身份误召回** | 文档检索返回的章节片段**可能来自其他基金**。进入事实块前逐条校验 `title` 含目标基金全称/简称、报告类型、报告期、披露日期；任一不匹配标 `rejected_cross_document` 整条丢弃。名称相近（如同为"XX蓝筹精选"）、同管理人、同报告期的产品尤其危险。命中见 `judgment/veto-rules.yaml#cross_document_recall`，结论判 `invalid` |
-| 基准版本 | `benchmark` 是版本化字段：取数须带生效日与变更公告。报告期内发生变更时跨期对照标 `benchmark_version_break`，禁止用新基准回算旧区间；命中 `benchmark_version_change` 否决项 |
+| **文档身份误召回** | 文档检索返回的定期报告章节及 `fund_announcements` 公告片段**可能来自其他基金**。进入 `periodic_report`、`fund_profile`、`people` 等事实块前必须逐条执行 `document_title_match`，校验 `title` 含目标基金全称/简称（及代码、报告类型/报告期、披露日期）；任一不匹配标 `rejected_cross_document` 整条丢弃并记录，禁止替代本基金事实。名称相近（如同为"XX蓝筹精选"）、同管理人、同报告期的产品尤其危险。未剔除而混入 `quoted_excerpts` 或事实块时命中 `judgment/veto-rules.yaml#cross_document_recall`，结论判 `invalid` |
+| 基准版本 | `benchmark` 是版本化字段：取数须带生效日（`benchmark_effective_date`）、版本状态（`benchmark_version_status`）与变更公告。报告期内发生变更时跨期对照标 `benchmark_version_break`，禁止用新基准回算旧区间；命中 `benchmark_version_change` 否决项 |
 | 明显不合理数值 | 结构化字段出现量级明显异常的值（如「基金经理人数 75752 个」）→ 标 `implausible_value`，不进事实块、不进结论，列入 `data_quality_flags`；不得自行"修正"为猜测值 |
 | 指标级权限差异 | 同一通道内部分指标可用、部分返回无权限（如宏观 EDB `code 1008`）：只把无权限指标列入 `missing_fields`，不影响其他指标；「仅搜索」成功不等于「仅提数」有权限，不得据此推算数值 |
 | 二手研报片段 | 新闻检索返回的券商研报摘录按 L3 + `second_hand: true` + "需核实原文"，只作 `opinion_ref`；不得等同于研报全文或关键假设表已覆盖，也不得与 L1 公告并列不标等级 |

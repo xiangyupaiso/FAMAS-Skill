@@ -5,14 +5,26 @@ category: data-quality
 intent: ["这个数字哪来的", "报告溯源", "出处审计", "可信吗", "数据可靠吗"]
 inputs:
   report_ref: {type: string, required: true, desc: "待审计报告的引用或文本"}
+  report_type: {type: string, required: false, desc: "quarterly / interim / annual（审计定期报告或含定期报告摘录的报告时提供）"}
+  report_period: {type: string, required: false, desc: "YYYYQn 或 YYYYH1 / YYYY（审计定期报告或含定期报告摘录的报告时提供）"}
 defaults:
   check_provenance_completeness: true
   check_as_of_freshness: true
   check_estimated_label: true
   check_second_hand_label: true
+  require_document_title_match: true
+  audit_cross_document_recall: true
+  audit_benchmark_version_change: true
 steps:
   - use: fund_profile
     with: {fund_code: "$runtime.report_fund_code"}
+  - conditional:
+      when: "$inputs.report_type != null and $inputs.report_period != null"
+      use: periodic_report_reader
+      with:
+        fund_code: "$runtime.report_fund_code"
+        report_type: "$inputs.report_type"
+        report_period: "$inputs.report_period"
   - use: performance_metrics
     with: {fund_code: "$runtime.report_fund_code", lookback: "$runtime.report_window"}
   - use: relative_compare
@@ -25,5 +37,7 @@ render: decision_memo
 notes:
   - "逐项核对报告中每个关键数字是否有 source + as_of + confidence，缺项列为审计发现"
   - "核对 estimated / second_hand 标记是否与实际一致；检查数据是否被表述为'当前'而实为历史"
+  - "审计定期报告或含定期报告摘录的报告时，传入 report_type 与 report_period 触发 periodic_report_reader；普通报告未传时自动跳过该步骤"
+  - "复核 judgment/veto-rules.yaml 委派的文档身份（document_title_match / cross_document_recall）与基准版本（benchmark_version_change）否决项"
   - "输出'可追溯 / 存疑 / 无法核实'三类清单，不改写原报告结论，不替用户下判断"
   - "与 policies/compliance.md 的 C6/C7 检查清单互为校验"

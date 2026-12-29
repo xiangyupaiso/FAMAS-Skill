@@ -106,15 +106,20 @@ def render_template_fixture(
         "periodic_report.report_type": "quarterly",
         "periodic_report.report_period": "2027Q1",
         "periodic_report.disclosure_date": "2027-04-22",
-        "periodic_report.quoted_excerpts": "§2 基金产品概况（document_title_match 已校验）",
-        "periodic_report.not_retrievable_sections": "无（document_title_match 已校验）",
+        "periodic_report.document_title_match": "true",
+        "periodic_report.rejected_cross_document": "无",
+        "periodic_report.quoted_excerpts": "§2 基金产品概况（source_title: 示例基金 2027Q1 季报，document_title_match: true）",
+        "periodic_report.not_retrievable_sections": "无",
         "counter_evidence.confidence_cap": confidence_cap,
         "synthesis.veto_checks.triggered": "liquidation_line" if veto_triggered else "",
         "synthesis.star_rating": "4",
         "synthesis.adaptability": "中",
         "a.fit_level": "中",
         "synthesis.evidence_refs": "来源：Wind Alice · 时点：2027-01-15 · 置信度 L2",
-        "fund_profile.benchmark": "沪深300指数收益率×80%+中债综合指数收益率×20%（benchmark_version 生效日 2026-06-01 已核对）",
+        "fund_profile.benchmark": "沪深300指数收益率×80%+中债综合指数收益率×20%",
+        "fund_profile.benchmark_weights": "80%/20%",
+        "fund_profile.benchmark_effective_date": "2026-06-01",
+        "fund_profile.benchmark_version_status": "已核对，报告期内无变更",
     }
     for key, val in replacements.items():
         rendered = re.sub(
@@ -280,10 +285,51 @@ class TestCheckReportRules(unittest.TestCase):
         errs_bad, _ = self.scan_text(make_report("引用了 §4.4 报告期内基金投资策略和运作分析 原文摘录。"))
         self.assertTrue(any("文档身份校验" in e for e in errs_bad), errs_bad)
 
-        errs_ok, _ = self.scan_text(
-            make_report("引用了 §4.4 原文摘录，已完成 document_title_match 校验。")
+        for ok_line in (
+            "引用了 §4.4 原文摘录，已完成 document_title_match 校验。",
+            "引用了 §4.4 原文摘录。\n- 文档身份校验（`document_title_match`）：true",
+        ):
+            with self.subTest(ok_line=ok_line):
+                errs_ok, _ = self.scan_text(make_report(ok_line))
+                self.assertEqual(errs_ok, [])
+
+    def test_rule5_rejects_not_retrievable_false_missing_value_and_leaked_excerpt(self) -> None:
+        # not_retrievable alone cannot satisfy Rule #5
+        errs_nr, _ = self.scan_text(
+            make_report("- 检索不可达章节（`not_retrievable`）：无\n引用 §4.4 原文摘录。")
         )
-        self.assertEqual(errs_ok, [])
+        self.assertTrue(any("document_title_match" in e for e in errs_nr), errs_nr)
+
+        # document_title_match: false must fail
+        errs_false, _ = self.scan_text(
+            make_report("- 文档身份校验（`document_title_match`）：false\n> 原文定位：§4.4 片段")
+        )
+        self.assertTrue(any("document_title_match" in e for e in errs_false), errs_false)
+
+        # bare document_title_match without explicit pass value must fail
+        errs_bare, _ = self.scan_text(
+            make_report("引用了 §4.4 原文摘录（仅提及 document_title_match 字段）。")
+        )
+        self.assertTrue(any("缺少明确的通过值" in e for e in errs_bare), errs_bare)
+
+        # rejected_cross_document leaked into quoted_excerpts without invalid verdict must fail
+        errs_leak, _ = self.scan_text(
+            make_report(
+                "- 文档身份校验（`document_title_match`）：true\n"
+                "> 原文定位：§4.4 片段（rejected_cross_document）"
+            )
+        )
+        self.assertTrue(any("rejected_cross_document" in e for e in errs_leak), errs_leak)
+
+        # leaked rejected_cross_document with explicit invalid verdict is allowed as an invalid report
+        errs_invalid, _ = self.scan_text(
+            make_report(
+                "- 文档身份校验（`document_title_match`）：true\n"
+                "- 结论：invalid（存在跨文档误召回，已退回重做）\n"
+                "> 原文定位：§4.4 片段（rejected_cross_document）"
+            )
+        )
+        self.assertEqual(errs_invalid, [])
 
     def test_rule6_benchmark_version_check_positive_and_negative(self) -> None:
         errs_bad, _ = self.scan_text(make_report("本基金业绩比较基准为沪深300×80%+中债×20%。"))
@@ -291,6 +337,17 @@ class TestCheckReportRules(unittest.TestCase):
 
         errs_ok, _ = self.scan_text(
             make_report("本基金业绩比较基准为沪深300×80%+中债×20%（生效日 2026-06-01，已做版本核对）。")
+        )
+        self.assertEqual(errs_ok, [])
+
+    def test_rule6_triggers_on_yeji_jizhun_and_ignores_unrelated_unverified(self) -> None:
+        errs_bad, _ = self.scan_text(
+            make_report("- 业绩基准：沪深300×80%+中债×20%\n- 备注：其他费用细项未核对")
+        )
+        self.assertTrue(any("业绩基准" in e for e in errs_bad), errs_bad)
+
+        errs_ok, _ = self.scan_text(
+            make_report("- 业绩基准：沪深300×80%+中债×20%（生效日 2026-06-01，版本状态：已核对）")
         )
         self.assertEqual(errs_ok, [])
 
@@ -439,6 +496,66 @@ class TestTemplatesAndRuns(unittest.TestCase):
             0,
             f"check_report.py --strict failed on runs/:\n{proc.stdout}\n{proc.stderr}",
         )
+
+    def test_provenance_audit_ordinary_and_periodic_report_scenarios(self) -> None:
+        """Verify provenance_audit.yaml bindings and ordinary vs periodic report gate checks."""
+        wf_text = (ROOT / "workflows" / "data-quality" / "provenance_audit.yaml").read_text(encoding="utf-8")
+        # Must preserve main's $runtime bindings and avoid dot-dereferencing scalar report_ref.
+        self.assertNotIn("$inputs.report_ref.", wf_text)
+        self.assertIn("$runtime.report_fund_code", wf_text)
+        self.assertIn("$runtime.report_window", wf_text)
+        self.assertIn("$runtime.report_fund_codes", wf_text)
+        self.assertIn("$inputs.report_type", wf_text)
+        self.assertIn("$inputs.report_period", wf_text)
+        self.assertIn("conditional:", wf_text)
+        self.assertIn("use: periodic_report_reader", wf_text)
+
+        words = check_report.forbidden_words()
+
+        # Ordinary report audit (decision_memo without periodic report excerpts): passes without document_title_match.
+        ordinary_audit = (
+            "## 结论溯源审计备忘 — 普通评级报告\n"
+            "- 数据时点：Wind Alice · 2027-01-15 · 置信度 L2\n"
+            "- 审计范围：核对历史业绩、费用与同类排名出处；未涉及定期报告摘录，`periodic_report_reader` 已按条件跳过。\n"
+            "- 业绩比较基准：沪深300指数收益率×80%+中债综合指数收益率×20%（生效日 2026-06-01，版本状态：已核对，报告期内无变更）\n"
+            "- 未取到字段：无\n"
+            "- 来源分歧：无分歧\n"
+            "---\n"
+            f"{DISCLAIMER}\n"
+        )
+        errs_ord, warns_ord = check_report.scan_text(ordinary_audit, words)
+        self.assertEqual(errs_ord, [])
+        self.assertEqual(warns_ord, [])
+
+        # Periodic report audit (includes periodic report excerpt): fails without document_title_match, passes with it.
+        periodic_audit_missing_match = (
+            "## 结论溯源审计备忘 — quarterly 2026Q3 定期报告\n"
+            "- 数据时点：Wind 公告检索 · 2026-10-27 · 置信度 L1\n"
+            "- 审计范围：已传入 `report_type=quarterly` 与 `report_period=2026Q3`，核对定期报告原文摘录。\n"
+            "> 原文定位：§4.4 报告期内基金投资策略和运作分析\n"
+            "- 未取到字段：无\n"
+            "- 来源分歧：无分歧\n"
+            "---\n"
+            f"{DISCLAIMER}\n"
+        )
+        errs_bad, _ = check_report.scan_text(periodic_audit_missing_match, words)
+        self.assertTrue(any("document_title_match" in e for e in errs_bad), errs_bad)
+
+        periodic_audit_ok = (
+            "## 结论溯源审计备忘 — quarterly 2026Q3 定期报告\n"
+            "- 数据时点：Wind 公告检索 · 2026-10-27 · 置信度 L1\n"
+            "- 审计范围：已传入 `report_type=quarterly` 与 `report_period=2026Q3`，核对定期报告原文摘录。\n"
+            "- 文档身份校验（`document_title_match`）：true\n"
+            "- 剔除的跨文档片段（`rejected_cross_document`）：无\n"
+            "> 原文定位：§4.4 报告期内基金投资策略和运作分析\n"
+            "- 未取到字段：无\n"
+            "- 来源分歧：无分歧\n"
+            "---\n"
+            f"{DISCLAIMER}\n"
+        )
+        errs_ok, warns_ok = check_report.scan_text(periodic_audit_ok, words)
+        self.assertEqual(errs_ok, [])
+        self.assertEqual(warns_ok, [])
 
 
 if __name__ == "__main__":

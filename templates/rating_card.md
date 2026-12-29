@@ -17,7 +17,7 @@
 
 ### 一、基础档案
 - 类型 / 份额类别：{{ fund_profile.fund_type }} / {{ fund_profile.share_classes }}
-- 业绩基准：{{ fund_profile.benchmark }}（权重 {{ fund_profile.benchmark_weights }}）
+- 业绩比较基准：{{ fund_profile.benchmark }}（权重 {{ fund_profile.benchmark_weights }}；生效日 {{ fund_profile.benchmark_effective_date }}；版本核对 {{ fund_profile.benchmark_version_status }}）
 - 投资范围：{{ fund_profile.investment_scope }}；股票仓位 {{ fund_profile.stock_position_range }}
 - 最新规模 / 在任经理：{{ cost_model.current_scale }} / {{ people.managers }}
 - 特殊条款：{{ fund_profile.special_clauses }}
